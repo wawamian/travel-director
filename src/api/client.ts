@@ -242,6 +242,10 @@ function apiUrl(path: string) {
   return `${API_BASE_URL}${path}`
 }
 
+export function apiAssetUrl(path: string) {
+  return apiUrl(path)
+}
+
 /**
  * JSON-only API request. Authentication is handled by the browser's HttpOnly
  * session cookie; credentials and invite codes are never persisted or logged.

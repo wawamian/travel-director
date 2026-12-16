@@ -249,6 +249,7 @@ Forgot password 对存在、不存在及投递失败均返回 202 `{ "accepted":
 | POST | `/api/trips/:id/generate` | owner/editor | 创建持久化生成任务，202 返回 job |
 | GET | `/api/generation-jobs/:jobId` | 当前 trip 成员 | 查询状态、planIds、revision、candidateCount 和公开 error |
 | GET | `/api/trips/:id/export` | 当前成员 | 导出可读 trip、成员 displayName/role、votes 和本人 progress |
+| GET | `/api/trips/:id/map.png?dayId=...&revision=...` | 当前成员 | 代理所选 day 的真实坐标 AMap staticmap PNG |
 | DELETE | `/api/trips/:id` | owner | `{ expectedRevision, confirmation: "DELETE" }` 硬删除及全部级联数据 |
 | GET | `/api/trips/:id/events?afterId=0&limit=100` | 所有成员 | 增量事件轮询 |
 
@@ -313,6 +314,14 @@ Forgot password 对存在、不存在及投递失败均返回 202 `{ "accepted":
 每 day 第一节点 travel 为 `system/not_applicable`。Plan 另有 `scheduleAdjusted`、`routingStatus`、`adjustedActivityIds`，前端可提示发生过的顺延。测试显式使用 `test/unverified`，生产禁止该绕过。真实 POI/未知费用保持不变；模型和路线 provider 不会自动把 `verificationStatus` 标为 verified。
 
 PATCH status 改为 confirmed 时，服务端检查所选 days：所有 activity 必须人工 verified；相邻真实地图生成节点必须具有 verified walking route，首节点和无 poiId 的自定义节点可豁免。缺失返回 409 `TRIP_VERIFICATION_INCOMPLETE`，details 包含 `missingActivityVerifications`、`missingRouteVerifications`、`missingCount`。已 confirmed 行程 PATCH days 时，除非同请求重新通过 confirmed 校验，否则自动回到 planning。
+
+### 真实地理静态图代理
+
+`GET /api/trips/:id/map.png?dayId=...&revision=...` 仅当前 trip 成员可访问。`dayId` 必须精确匹配所选 days 中的一天；可选 `revision` 为正整数，仅作为前端缓存 key，不改变业务结果。服务端筛选该 day 的有效经纬度，按 activity 原 position 生成有序 markers，并根据坐标边界确定性计算 center/zoom，尺寸为 `750*560`。
+
+服务端复用 `AMAP_WEB_SERVICE_KEY`、`AMAP_API_BASE`、`HTTP_TIMEOUT_MS` 请求官方 `/v3/staticmap`；上游 key/URL 不返回客户端或写入日志。仅接受有效 `image/png`，校验 PNG 签名、Content-Length 与流式 5MB 上限，返回 `Cache-Control: private, max-age=60`。
+
+无有效坐标返回 422 `MAP_NO_COORDINATES`，绝不返回示例图；day 不存在返回 404 `MAP_DAY_NOT_FOUND`；未配置返回 503 `MAP_STATIC_NOT_CONFIGURED`；上游超时、HTTP/流错误、错误 Content-Type、超限或非法 PNG 使用 502 `MAP_STATIC_*`。没有新增密钥环境变量。
 
 ### 成员与投票
 
@@ -407,6 +416,7 @@ pnpm test
 - job API 不泄露 brief/plans、保守配额默认值和模型 max_tokens
 - walking 交通顺延、超午夜、坐标缓存、路线限并发及生产禁止 unverified 绕过
 - confirmed 人工/路线核实缺失计数和自定义节点豁免
+- staticmap 确定性参数、activity marker 顺序、PNG binary、Content-Type、签名及 5MB 限制
 
 ### 真实 PostgreSQL 集成测试
 
@@ -468,6 +478,7 @@ export TEST_DATABASE_ALLOW_REMOTE=true
 - trip/account 级联删除与运行中 worker 防复活
 - fake walking 路线导致顺延、超午夜拒绝、上游失败不改 trip、route 字段持久化
 - confirmed 缺失人工核实阻断、完整核实通过、修改 days 自动 planning
+- fake binary staticmap 成员鉴权、revision 缓存 key、无坐标 422 和未配置 503
 
 当前生产接口对**非成员**返回 404 `TRIP_NOT_FOUND`，用于避免泄露行程是否存在；测试按这一实际契约验证。对仍是成员但权限不足的 viewer，写操作验证为 403 `FORBIDDEN`。如果产品决定让非成员也统一返回 403，需要先调整生产权限路由及对应测试。
 

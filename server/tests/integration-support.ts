@@ -7,6 +7,7 @@ import { Pool } from 'pg'
 import { buildApp } from '../src/app.js'
 import { loadConfig } from '../src/config.js'
 import { createInviteCode, hashInviteCode, hashPassword } from '../src/lib/crypto.js'
+import type { StaticMapProvider } from '../src/providers/amap-static.js'
 import { TestMailer } from './mailer-support.js'
 
 const rawTestDatabaseUrl = process.env.TEST_DATABASE_URL?.trim()
@@ -138,6 +139,7 @@ export async function withTestApp<T>(
   work: (app: FastifyInstance) => Promise<T>,
   mailer = new TestMailer(),
   environment: NodeJS.ProcessEnv = {},
+  staticMapProvider?: StaticMapProvider,
 ) {
   const config = loadConfig({
     NODE_ENV: 'test',
@@ -150,7 +152,7 @@ export async function withTestApp<T>(
     MAIL_PROVIDER: 'file',
     ...environment,
   })
-  const app = await buildApp({ config, pool: context.pool, mailer })
+  const app = await buildApp({ config, pool: context.pool, mailer, ...(staticMapProvider ? { staticMapProvider } : {}) })
   try {
     return await work(app)
   } finally {

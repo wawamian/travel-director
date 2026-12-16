@@ -347,6 +347,18 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .map-filter { padding: 5px 10px; color: #829087; border-radius: 5px; font-size: 8px; }
 .map-filter.active { color: #3c5849; background: #fff; box-shadow: 0 1px 4px rgba(37,61,48,.08); }
 .map-canvas { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.map-topbar-controls, .map-view-toggle, .map-filter-group { display: flex; align-items: center; gap: 4px; }
+.map-view-toggle { padding: 2px; background: #e4e9e0; border-radius: 6px; }
+.map-view-toggle button { padding: 4px 7px; color: #7d8b80; border-radius: 4px; font-size: 7px; }
+.map-view-toggle button.active { color: #fff; background: var(--green); }
+.geographic-map { position: absolute; inset: 0; overflow: hidden; background: #e5e9df; }
+.geographic-map img { width: 100%; height: 100%; object-fit: cover; }
+.geographic-map-credit { position: absolute; left: 12px; bottom: 12px; padding: 6px 8px; color: #667a6b; background: rgba(255,254,250,.9); border-radius: 5px; font-size: 7px; }
+.map-unavailable { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 30px; color: #7d8d80; text-align: center; }
+.map-unavailable > svg { margin-bottom: 12px; color: #8ca08e; }
+.map-unavailable strong { color: #536c58; font-size: 13px; }
+.map-unavailable p { max-width: 320px; margin: 9px 0 15px; font-size: 9px; line-height: 1.7; }
+.map-unavailable button { padding: 8px 12px; color: #fff; background: var(--green); border-radius: 6px; font-size: 9px; }
 .map-canvas-inner { position: absolute; inset: 0; transform-origin: center; transition: transform .25s; }
 .map-art, .route-overlay { position: absolute; inset: 0; width: 100%; height: 100%; }
 .route-overlay { z-index: 1; pointer-events: none; }

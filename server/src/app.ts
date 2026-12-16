@@ -11,6 +11,8 @@ import { registerRequestOriginGuard } from './lib/request-origin.js'
 import { registerAuthRoutes } from './routes/auth.js'
 import { registerAccountRoutes } from './routes/account.js'
 import { registerExportRoutes } from './routes/exports.js'
+import type { StaticMapProvider } from './providers/amap-static.js'
+import { registerMapRoutes } from './routes/map.js'
 import { registerGenerationRoutes } from './routes/generate.js'
 import { registerHealthRoutes } from './routes/health.js'
 import { registerTripRoutes } from './routes/trips.js'
@@ -19,6 +21,7 @@ export interface BuildAppOptions {
   config?: AppConfig
   pool?: Pool
   mailer?: Mailer
+  staticMapProvider?: StaticMapProvider
 }
 
 export async function buildApp(options: BuildAppOptions = {}) {
@@ -58,6 +61,7 @@ export async function buildApp(options: BuildAppOptions = {}) {
   registerGenerationRoutes(app, pool, config)
   registerExportRoutes(app, pool)
   registerAccountRoutes(app, pool, config)
+  registerMapRoutes(app, pool, config, options.staticMapProvider)
   registerHealthRoutes(app, pool)
 
   if (!options.pool) app.addHook('onClose', async () => { await pool.end() })

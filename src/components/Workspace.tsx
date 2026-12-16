@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { CSSProperties, DragEvent } from 'react'
 import {
   ArrowLeft,
@@ -51,6 +51,7 @@ import {
 } from '../lib/planner'
 import type { Activity, ActivityKind, DayPlan } from '../types'
 import type { InviteRole, TripMember, TripRole, TripVote, VoteValue } from '../api/client'
+import { apiAssetUrl } from '../api/client'
 import { AvatarStack, Brand, Modal } from './Ui'
 
 interface WorkspaceProps {
@@ -75,6 +76,8 @@ interface WorkspaceProps {
   onRefresh?: () => void
   onRetry?: () => void
   tripStatus?: string
+  tripId?: string
+  tripRevision?: number
   onConfirmTrip?: () => Promise<void>
 }
 
@@ -111,7 +114,7 @@ export function Workspace({
   days, setDays, onBack, onLive, notify,
   isReal = false, tripTitle, destination = '泉州', travelerCount, budgetTotal,
   realMembers = [], votes = [], currentUserId, currentUserRole,
-  onInviteMember, onRemoveMember, onVote, saveState = 'local', onRefresh, onRetry, tripStatus, onConfirmTrip,
+  onInviteMember, onRemoveMember, onVote, saveState = 'local', onRefresh, onRetry, tripStatus, tripId, tripRevision, onConfirmTrip,
 }: WorkspaceProps) {
   const [selectedDayId, setSelectedDayId] = useState(days[0].id)
   const [selectedActivityId, setSelectedActivityId] = useState(days[0].activities[0].id)
@@ -120,6 +123,8 @@ export function Workspace({
   const [inspectorTab, setInspectorTab] = useState<'detail' | 'members'>('detail')
   const [zoom, setZoom] = useState(1)
   const [mapFilter, setMapFilter] = useState<'all' | 'food' | 'experience'>('all')
+  const [mapView, setMapView] = useState<'geographic' | 'schematic'>(isReal ? 'geographic' : 'schematic')
+  const [mapError, setMapError] = useState(false)
   const [pace, setPace] = useState(56)
   const [budgetPreference, setBudgetPreference] = useState(50)
   const [directorInput, setDirectorInput] = useState('')
@@ -144,6 +149,12 @@ export function Workspace({
   const saveLabels = { local: '已保存到此浏览器', saving: '正在保存到云端…', saved: '云端已保存', error: '云端保存失败', conflict: '发现版本冲突' }
   const visibleMapActivities = currentDay.activities.filter((item) => mapFilter === 'all' || (mapFilter === 'food' ? item.kind === 'food' : item.kind !== 'food'))
   const dayIndex = days.findIndex((day) => day.id === currentDay.id)
+  const geographicRequested = isReal && mapView === 'geographic'
+
+  useEffect(() => {
+    setMapView(isReal ? 'geographic' : 'schematic')
+    setMapError(false)
+  }, [isReal, tripId, currentDay.id])
 
   const updateDays = (next: DayPlan[]) => {
     if (!canEdit) {
@@ -397,9 +408,9 @@ export function Workspace({
         </aside>
 
         <section className="map-panel" aria-label="泉州行程示意图">
-          <div className="map-topbar"><span className="map-demo-label">{isReal ? '点位相对位置示意 · 不代表实际地理距离' : '路线示意图 · 非实时地图'}</span><div><button className={`map-filter ${mapFilter === 'all' ? 'active' : ''}`} aria-pressed={mapFilter === 'all'} onClick={() => setMapFilter('all')}>全部</button><button className={`map-filter ${mapFilter === 'food' ? 'active' : ''}`} aria-pressed={mapFilter === 'food'} onClick={() => setMapFilter('food')}>餐饮</button><button className={`map-filter ${mapFilter === 'experience' ? 'active' : ''}`} aria-pressed={mapFilter === 'experience'} onClick={() => setMapFilter('experience')}>体验</button></div></div>
+          <div className="map-topbar"><span className="map-demo-label">{geographicRequested ? '高德地理地图 · 真实 POI 点位' : isReal ? '点位相对位置示意 · 不代表实际地理距离' : '路线示意图 · 非实时地图'}</span><div className="map-topbar-controls">{isReal && <div className="map-view-toggle"><button className={mapView === 'geographic' ? 'active' : ''} onClick={() => { setMapView('geographic'); setMapError(false) }}>地理地图</button><button className={mapView === 'schematic' ? 'active' : ''} onClick={() => setMapView('schematic')}>编辑示意</button></div>}{!geographicRequested && <div className="map-filter-group"><button className={`map-filter ${mapFilter === 'all' ? 'active' : ''}`} aria-pressed={mapFilter === 'all'} onClick={() => setMapFilter('all')}>全部</button><button className={`map-filter ${mapFilter === 'food' ? 'active' : ''}`} aria-pressed={mapFilter === 'food'} onClick={() => setMapFilter('food')}>餐饮</button><button className={`map-filter ${mapFilter === 'experience' ? 'active' : ''}`} aria-pressed={mapFilter === 'experience'} onClick={() => setMapFilter('experience')}>体验</button></div>}</div></div>
           <div className="map-canvas">
-            <div className="map-canvas-inner" style={{ transform: `scale(${zoom})` }}>
+            {geographicRequested ? <div className="geographic-map">{mapError || !tripId ? <div className="map-unavailable"><MapPin size={28} /><strong>地理地图暂不可用</strong><p>可能是地图服务未配置、当天没有有效坐标或上游暂时失败。你仍可使用编辑示意。</p><button onClick={() => { setMapView('schematic'); setMapError(false) }}>切换编辑示意</button></div> : <img key={`${currentDay.id}-${tripRevision ?? 0}`} src={apiAssetUrl(`/api/trips/${encodeURIComponent(tripId)}/map.png?dayId=${encodeURIComponent(currentDay.id)}&revision=${tripRevision ?? 0}`)} crossOrigin="use-credentials" alt={`${currentDay.label}真实 POI 地理地图`} onError={() => setMapError(true)} />}<span className="geographic-map-credit">地理地图由地图服务提供 · 编辑节点请使用左侧时间轴</span></div> : <div className="map-canvas-inner" style={{ transform: `scale(${zoom})` }}>
               <svg className="map-art" viewBox="0 0 800 650" preserveAspectRatio="none" aria-hidden="true">
                 <rect width="800" height="650" fill="#e9e9df" />
                 <path d="M-40 505C147 434 222 473 345 513c122 40 234 53 498-30" fill="none" stroke="#c2d9d7" strokeWidth="66" />
@@ -423,10 +434,10 @@ export function Workspace({
                   <span>{index + 1}</span><div className="marker-label"><small>{item.time}</small><strong>{item.title}</strong></div>
                 </button>
               ))}
-            </div>
-            <div className="map-controls"><button onClick={() => setZoom(Math.min(1.4, zoom + 0.1))} aria-label="放大地图"><Plus size={18} /></button><button onClick={() => setZoom(Math.max(0.9, zoom - 0.1))} aria-label="缩小地图"><Minus size={18} /></button><button onClick={() => setZoom(1)} aria-label="重置地图缩放"><Maximize2 size={16} /></button></div>
+            </div>}
+            {!geographicRequested && <><div className="map-controls"><button onClick={() => setZoom(Math.min(1.4, zoom + 0.1))} aria-label="放大地图"><Plus size={18} /></button><button onClick={() => setZoom(Math.max(0.9, zoom - 0.1))} aria-label="缩小地图"><Minus size={18} /></button><button onClick={() => setZoom(1)} aria-label="重置地图缩放"><Maximize2 size={16} /></button></div>
             <div className="map-weather"><Sun size={17} /><span><strong>{isReal ? '待核实' : '22°C'}</strong><small>{isReal ? '天气服务尚未接入' : '晴 · 适合散步'}</small></span></div>
-            <div className="map-legend"><span><i className="legend-food" />美食</span><span><i className="legend-sight" />风景</span><span><i className="legend-experience" />体验</span></div>
+            <div className="map-legend"><span><i className="legend-food" />美食</span><span><i className="legend-sight" />风景</span><span><i className="legend-experience" />体验</span></div></>}
           </div>
           <div className="disruption-bar"><div className="disruption-title"><span><Sparkles size={15} /></span><div><strong>计划有变？</strong><small>锁定重要的事，其他交给导演</small></div></div><div className="disruption-actions"><button disabled={!canEdit} onClick={handleLate}><BedDouble size={15} />起晚了</button><button disabled={!canEdit} onClick={handleRain}><CloudRain size={15} />{isReal ? '雨天处理' : '下雨了'}</button><button disabled={!canEdit} onClick={handleBudget}><WalletCards size={15} />想省钱</button><button className="director-chat-button" disabled={!canEdit} onClick={() => setModal('director')}><MessageCircle size={15} />告诉导演</button></div></div>
         </section>

@@ -87,6 +87,8 @@ CVM 可从适合邀请制的较小规格起步，实际容量必须压测后确�
 - 生成任务应持久化，支持超时、幂等、额度与成本上限。
 - 服务未配置或失败时明确降级，不用演示数据冒充真实生成。
 - 地图正式商用授权、配额与数据再展示条款在上线前确认。
+- POI、walking 路线和静态地理 PNG 均通过服务端高德适配层访问；Key 不下发浏览器。
+- 静态地图按 trip 成员鉴权，校验 PNG 签名/大小并私有短缓存；无坐标不返回示例图。
 
 参考：[腾讯位置服务配额与授权](https://lbs.qq.com/quotaImprove)、[高德 Web 服务 POI](https://lbs.amap.com/api/webservice/guide/api-advanced/newpoisearch)。
 

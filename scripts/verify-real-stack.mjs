@@ -60,7 +60,8 @@ travel-director 真实全栈浏览器验收
   - Fastify 使用 127.0.0.1:3001，Vite 使用 REAL_STACK_ORIGIN。
 
 覆盖：邀请码注册 → FILE 邮件 fragment 验证并自动登录 → 新建泉州旅行 →
-持久化 AI job、确定性 walking 路线与方案页 → 工作台费用/时间修改及云端保存 → API 复核 →
+持久化 AI job、确定性 walking 路线与方案页 → 地理地图 PNG 代理及编辑示意 →
+工作台费用/时间修改及云端保存 → API 复核 →
 执行页已到达及 progress API → 浏览器导出 JSON 与敏感字段检查。
 
 注意：fake AMap / OpenAI-compatible 上游只验证链路，不验证真实旅行内容。
@@ -195,6 +196,8 @@ function staticCheck() {
     'server/dist/src/lib/crypto.js',
     'server/dist/src/providers/amap-walking.js',
     'server/dist/src/generation/routing.js',
+    'server/dist/src/providers/amap-static.js',
+    'server/dist/src/routes/map.js',
     'node_modules/vite/bin/vite.js',
     ...MIGRATIONS.map((name) => `server/migrations/${name}`),
   ]
@@ -271,11 +274,27 @@ async function startFakeProviders() {
     { id: 'e2e-poi-tea', name: '验收地点·茶室（模拟）', address: '泉州测试地址 C', location: '118.5960,24.9160' },
     { id: 'e2e-poi-museum', name: '验收地点·展馆（模拟）', address: '泉州测试地址 D', location: '118.6020,24.9200' },
   ]
-  const calls = { amap: 0, walking: 0, model: 0 }
+  const calls = { amap: 0, walking: 0, staticMap: 0, model: 0 }
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z3k8AAAAASUVORK5CYII=', 'base64')
   const expectedKey = 'real-stack-protocol-fixture'
 
   const amap = await startFakeUpstream('AMap', async (request, response) => {
     const url = new URL(request.url, 'http://127.0.0.1')
+    if (request.method === 'GET' && url.pathname === '/v3/staticmap') {
+      const location = url.searchParams.get('location')?.split(',').map(Number)
+      const markers = url.searchParams.get('markers') ?? ''
+      const validLocation = location?.length === 2 && location.every(Number.isFinite)
+      const validMarkers = ['1:', '2:', '3:'].every((label) => markers.includes(label)) && markers.startsWith('mid,0xE77E53,1:')
+      const zoom = Number(url.searchParams.get('zoom'))
+      if (url.searchParams.get('key') !== expectedKey || !validLocation || !validMarkers || url.searchParams.get('size') !== '750*560' || !Number.isInteger(zoom)) {
+        response.writeHead(400, { 'content-type': 'text/plain' }).end('invalid static map fixture request')
+        return
+      }
+      calls.staticMap += 1
+      response.writeHead(200, { 'content-type': 'image/png', 'content-length': String(png.byteLength) })
+      response.end(png)
+      return
+    }
     if (request.method === 'GET' && url.pathname === '/v3/direction/walking') {
       const coordinates = [url.searchParams.get('origin'), url.searchParams.get('destination')]
       const validCoordinates = coordinates.every((value) => {
@@ -632,6 +651,19 @@ async function runBrowser(config, inviteCode) {
 
   await page.getByRole('button', { name: /进入导演工作台/ }).click()
   await page.locator('.director-workspace').waitFor()
+  const geographicImage = page.locator('.geographic-map img')
+  await geographicImage.waitFor({ timeout: 30_000 })
+  await page.waitForFunction(() => {
+    const image = document.querySelector('.geographic-map img')
+    return image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0
+  })
+  const mapUrl = new URL(await geographicImage.getAttribute('src'), config.origin)
+  if (mapUrl.pathname !== `/api/trips/${tripId}/map.png` || !mapUrl.searchParams.get('dayId') || !mapUrl.searchParams.get('revision')) {
+    fail('Geographic map image URL does not match the authenticated map proxy contract')
+  }
+  completedChecks.push('workspace geographic map loaded a decoded PNG through map.png with dayId/revision; fake static map supplied only local bytes')
+  await page.getByRole('button', { name: '编辑示意', exact: true }).click()
+  await page.locator('.map-canvas-inner').waitFor()
   let selectedTrip = (await apiJson(context.request, 'GET', `/api/trips/${tripId}`)).trip
   assertDayRoutes(selectedTrip.days, 'selected trip days')
   const activityId = selectedTrip.days[0]?.activities[0]?.id
@@ -818,7 +850,7 @@ async function run() {
     await waitForHttp('Vite frontend', activeConfig.origin, vite, DEFAULT_TIMEOUT, true)
     completedChecks.push('real Fastify/worker and Vite started with local fake upstreams, FILE mail, correct CORS, and insecure cookies limited to local HTTP')
     await runBrowser(activeConfig, inviteCode)
-    if (!fakeCalls.amap || !fakeCalls.walking || !fakeCalls.model) fail('The generation flow did not call POI, walking-route, and model local protocol fixtures')
+    if (!fakeCalls.amap || !fakeCalls.walking || !fakeCalls.staticMap || !fakeCalls.model) fail('The flow did not call POI, walking-route, static-map, and model local protocol fixtures')
   } catch (error) {
     failure = error
   } finally {
@@ -828,7 +860,7 @@ async function run() {
   const output = {
     ok: !failure && resources.cleanupErrors.length === 0,
     checks: completedChecks,
-    fakeUpstreams: fakeCalls ? { amapRequests: fakeCalls.amap, walkingRouteRequests: fakeCalls.walking, openAiCompatibleRequests: fakeCalls.model, note: 'protocol fixtures only; not real travel-content validation' } : null,
+    fakeUpstreams: fakeCalls ? { amapRequests: fakeCalls.amap, walkingRouteRequests: fakeCalls.walking, staticMapRequests: fakeCalls.staticMap, openAiCompatibleRequests: fakeCalls.model, note: 'protocol fixtures only; not real travel-content validation' } : null,
     screenshots: resources.screenshots.map((file) => path.relative(ROOT, file)),
     logs: publicLogPaths(),
     cleanup: {
