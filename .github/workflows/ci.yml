@@ -21,14 +21,26 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
 
-      - name: Install dependencies
+      - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Run unit tests
+      - name: Install server dependencies
+        run: pnpm --dir server install --frozen-lockfile
+
+      - name: Run frontend unit tests
         run: pnpm test
 
-      - name: Build production assets
+      - name: Run server unit tests
+        run: pnpm --dir server test
+
+      - name: Verify deployment safety configuration
+        run: pnpm verify:deploy
+
+      - name: Build frontend production assets
         run: pnpm build
+
+      - name: Build server production assets
+        run: pnpm --dir server build

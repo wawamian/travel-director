@@ -1,0 +1,45 @@
+# syntax=docker/dockerfile:1.7
+
+FROM node:24-bookworm-slim AS pnpm
+ENV PNPM_HOME=/pnpm \
+    PATH=/pnpm:$PATH \
+    COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+WORKDIR /app
+RUN corepack enable && corepack prepare pnpm@11.28.5 --activate
+
+FROM pnpm AS dependencies
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN --mount=type=cache,id=travel-director-web-pnpm,target=/pnpm/store \
+    pnpm install --frozen-lockfile
+
+FROM dependencies AS build
+ARG VITE_DEMO_ENABLED
+ARG VITE_API_BASE_URL=""
+ARG VITE_OPERATOR_NAME=""
+ARG VITE_SUPPORT_EMAIL=""
+ARG VITE_MODEL_PROVIDER_NAME=""
+ARG VITE_MAP_PROVIDER_NAME=""
+ARG VITE_ICP_NUMBER=""
+ARG VITE_PSB_NUMBER=""
+ARG VITE_PSB_URL=""
+ENV VITE_DEMO_ENABLED=$VITE_DEMO_ENABLED \
+    VITE_API_BASE_URL=$VITE_API_BASE_URL \
+    VITE_OPERATOR_NAME=$VITE_OPERATOR_NAME \
+    VITE_SUPPORT_EMAIL=$VITE_SUPPORT_EMAIL \
+    VITE_MODEL_PROVIDER_NAME=$VITE_MODEL_PROVIDER_NAME \
+    VITE_MAP_PROVIDER_NAME=$VITE_MAP_PROVIDER_NAME \
+    VITE_ICP_NUMBER=$VITE_ICP_NUMBER \
+    VITE_PSB_NUMBER=$VITE_PSB_NUMBER \
+    VITE_PSB_URL=$VITE_PSB_URL
+RUN if [ "$VITE_DEMO_ENABLED" != "true" ] && [ "$VITE_DEMO_ENABLED" != "false" ]; then \
+      echo "VITE_DEMO_ENABLED must be explicitly true or false" >&2; exit 1; \
+    fi
+COPY index.html vite.config.ts vitest.config.ts tsconfig.json tsconfig.app.json tsconfig.node.json ./
+COPY public ./public
+COPY src ./src
+RUN pnpm build
+
+FROM caddy:2-alpine AS production
+COPY deploy/Caddyfile /etc/caddy/Caddyfile
+COPY --from=build /app/dist /usr/share/caddy
+EXPOSE 80 443

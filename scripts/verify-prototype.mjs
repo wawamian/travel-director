@@ -24,6 +24,15 @@ async function verifyDesktop() {
   await page.screenshot({ path: 'artifacts/home-desktop.png', fullPage: true })
   results.push('首页加载与需求输入')
 
+  await page.getByRole('button', { name: '隐私政策', exact: true }).click()
+  await page.getByRole('heading', { name: /你的旅程，默认只属于你/ }).waitFor()
+  await page.locator('.legal-config-warning').waitFor()
+  await page.getByRole('button', { name: '返回', exact: true }).click()
+  await page.getByRole('button', { name: '用户协议', exact: true }).click()
+  await page.getByRole('heading', { name: /把建议当作参考/ }).waitFor()
+  await page.getByRole('button', { name: '返回', exact: true }).click()
+  results.push('法律页面与预发布配置提示')
+
   await page.getByRole('button', { name: /生成旅行剧本/ }).click()
   await page.getByRole('heading', { name: '泉州，三种打开方式。' }).waitFor({ timeout: 7000 })
   await page.screenshot({ path: 'artifacts/plans-desktop.png', fullPage: true })
@@ -99,11 +108,62 @@ async function verifyMobile() {
   await context.close()
 }
 
+async function verifyAccountPages() {
+  const authContext = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+  const authPage = await authContext.newPage()
+  await authPage.route('**/api/auth/me', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: { code: 'UNAUTHORIZED', message: 'No session' } }) }))
+  await authPage.goto(baseURL, { waitUntil: 'networkidle' })
+  await authPage.getByRole('button', { name: '账号登录或我的旅程' }).click()
+  await authPage.getByRole('heading', { name: '欢迎回来，继续导演旅程。' }).waitFor()
+  await authPage.getByRole('button', { name: '邀请码注册' }).click()
+  await authPage.getByRole('button', { name: '注册公测账号' }).click()
+  await authPage.getByText('请先检查标出的输入项。', { exact: true }).waitFor()
+  await authPage.getByLabel('显示名称').fill('测试用户')
+  await authPage.getByLabel('邮箱', { exact: true }).fill('test@example.com')
+  await authPage.getByLabel('密码', { exact: true }).fill('short')
+  await authPage.getByLabel('邀请码').fill('test-invite-code')
+  await authPage.getByRole('button', { name: '注册公测账号' }).click()
+  await authPage.getByText('密码至少需要 12 个字符。', { exact: true }).waitFor()
+  await authPage.screenshot({ path: 'artifacts/auth-desktop.png', fullPage: true })
+  results.push('登录与邀请码注册校验')
+  await authContext.close()
+
+  const tripsContext = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+  const tripsPage = await tripsContext.newPage()
+  await tripsPage.route('**/api/auth/me', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ user: { id: 'test-user', email: 'test@example.com', displayName: '测试用户' } }) }))
+  await tripsPage.route('**/api/trips', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ trips: [] }) }))
+  await tripsPage.goto(baseURL, { waitUntil: 'networkidle' })
+  await tripsPage.getByRole('button', { name: '账号登录或我的旅程' }).click()
+  await tripsPage.getByRole('heading', { name: '你的第一份旅行剧本，从这里开始。' }).waitFor()
+  await tripsPage.screenshot({ path: 'artifacts/trips-empty-desktop.png', fullPage: true })
+  results.push('云端行程空状态与会话恢复')
+  await tripsContext.close()
+
+  const verifyContext = await browser.newContext({ viewport: { width: 1100, height: 800 } })
+  const verifyPage = await verifyContext.newPage()
+  let verificationBody = null
+  await verifyPage.route('**/api/auth/verify-email', async (route) => {
+    verificationBody = route.request().postDataJSON()
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ user: { id: 'test-user', email: 'test@example.com', displayName: '测试用户' } }) })
+  })
+  await verifyPage.route('**/api/trips', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ trips: [] }) }))
+  await verifyPage.goto(baseURL, { waitUntil: 'networkidle' })
+  await verifyPage.evaluate(() => {
+    window.history.pushState({}, '', '/verify-email#userId=test-user&token=one-time-token')
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  })
+  await verifyPage.getByRole('heading', { name: '你的第一份旅行剧本，从这里开始。' }).waitFor()
+  assert.deepEqual(verificationBody, { userId: 'test-user', token: 'one-time-token' })
+  results.push('邮箱验证链接与自动会话')
+  await verifyContext.close()
+}
+
 try {
   await verifyDesktop()
   await verifyMobile()
+  await verifyAccountPages()
   assert.deepEqual(errors, [], `浏览器错误：${errors.join('\n')}`)
-  console.log(JSON.stringify({ ok: true, url: baseURL, checks: results, screenshots: 7, browserErrors: errors }, null, 2))
+  console.log(JSON.stringify({ ok: true, url: baseURL, checks: results, screenshots: 9, browserErrors: errors }, null, 2))
 } catch (error) {
   console.error(JSON.stringify({ ok: false, completedChecks: results, browserErrors: errors, error: error.message }, null, 2))
   process.exitCode = 1

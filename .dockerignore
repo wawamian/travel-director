@@ -1,0 +1,42 @@
+# Version control and editor state
+.git
+.github
+.vscode
+.idea
+.DS_Store
+
+# Dependencies and generated output
+node_modules
+**/node_modules
+dist
+**/dist
+.vite
+**/.vite
+coverage
+**/coverage
+*.tsbuildinfo
+
+# Local-only environment files and secrets (examples stay in context)
+.env
+.env.*
+**/.env
+**/.env.*
+!**/.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Backups, archives and logs
+backups
+**/backups
+*.dump
+*.zip
+*.log
+
+# Files not required by either production image
+artifacts
+docs
+scripts
+README.md
+deploy/.env

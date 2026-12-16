@@ -17,6 +17,15 @@ export function Brand({ compact = false, onClick }: { compact?: boolean; onClick
   )
 }
 
+export function RegulatoryFooter() {
+  const operator = import.meta.env.VITE_OPERATOR_NAME?.trim()
+  const icp = import.meta.env.VITE_ICP_NUMBER?.trim()
+  const psb = import.meta.env.VITE_PSB_NUMBER?.trim()
+  const psbUrl = import.meta.env.VITE_PSB_URL?.trim()
+  if (!operator && !icp && !psb) return null
+  return <div className="regulatory-footer">{operator && <span>© 2026 {operator}</span>}{icp && <a href="https://beian.miit.gov.cn/" target="_blank" rel="noreferrer">{icp}</a>}{psb && (psbUrl ? <a href={psbUrl} target="_blank" rel="noreferrer">{psb}</a> : <span>{psb}</span>)}</div>
+}
+
 export function AvatarStack({ dark = false }: { dark?: boolean }) {
   return (
     <div className={`avatar-stack ${dark ? 'avatar-stack-dark' : ''}`} aria-label="同行成员：你、陈陈、阿周">
@@ -99,18 +108,18 @@ export function ToastStack({ toasts }: { toasts: ToastMessage[] }) {
   )
 }
 
-export function LoadingDirector() {
+export function LoadingDirector({ realMode = false }: { realMode?: boolean }) {
   return (
     <div className="loading-screen" role="status" aria-live="polite">
       <div className="loading-orbit"><Clapperboard size={28} /><span /><span /></div>
       <p className="eyebrow">YOUR TRIP IS IN THE MAKING</p>
-      <h2>正在为你的旅行分镜…</h2>
+      <h2>{realMode ? '正在用真实地点生成方案…' : '正在为你的旅行分镜…'}</h2>
       <div className="loading-steps">
-        <span className="done"><Check size={14} />理解预算与同行偏好</span>
-        <span className="active"><span className="mini-spinner" />检查路线与时间冲突</span>
-        <span>设计三种旅行节奏</span>
+        <span className="done"><Check size={14} />{realMode ? '需求已保存到云端' : '理解预算与同行偏好'}</span>
+        <span className="active"><span className="mini-spinner" />{realMode ? '检索真实 POI 并调用模型' : '检查路线与时间冲突'}</span>
+        <span>{realMode ? '校验地点 ID 与结构化日程' : '设计三种旅行节奏'}</span>
       </div>
-      <small>演示原型 · 使用本地示例数据生成</small>
+      <small>{realMode ? 'AI 生成内容 · 仅使用真实候选 POI，费用未知时会明确标注' : '演示原型 · 使用本地示例数据生成'}</small>
     </div>
   )
 }

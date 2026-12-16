@@ -41,7 +41,7 @@
 
 ### 环境要求
 
-- Node.js 22.12+，推荐使用当前 LTS 版本
+- Node.js 24（与 CI 和 Docker 镜像一致）
 - pnpm 11
 
 检查版本：
@@ -91,8 +91,8 @@ pnpm verify:ui
 
 - TypeScript 类型检查通过
 - Vite 生产构建通过
-- 7 项规划逻辑单元测试通过
-- 12 项真实浏览器检查通过
+- 34 项前端单元测试通过（规划、API、AI 任务、真实数据映射、云端同步）
+- 16 项真实浏览器检查通过
 - 桌面与 390px 手机视口无横向溢出
 - 浏览器运行错误：0
 
@@ -107,19 +107,22 @@ pnpm verify:ui
 - [首页 · 手机](artifacts/home-mobile.png)
 - [导演工作台 · 手机](artifacts/workspace-mobile.png)
 - [执行模式 · 手机](artifacts/live-mobile.png)
+- [账号与邀请码注册](artifacts/auth-desktop.png)
+- [云端行程空状态](artifacts/trips-empty-desktop.png)
 
-## 重要边界：这是高保真前端原型，不是完整交易平台
+## 重要边界：默认是演示模式，正式 MVP 尚在验证
 
-目前所有交互均在浏览器内运行，使用泉州示例数据。以下能力尚未接入真实服务：
+默认 `VITE_DEMO_ENABLED=true`，本地静态预览使用固定泉州数据，不调用真实 AI、账号或地图服务。演示价格、天气、营业信息与协作契合度不能作为出行依据。
 
-- AI 不会根据任意输入调用大模型；生成流程始终进入同一套演示方案。
-- 地图是路线示意图，不提供真实坐标、实时路况或路线规划。
-- 日期、天气、价格、营业信息和预约状态均为演示内容，不构成真实报价或预订依据。
-- 分享链接展示协作界面，但没有真实账号、权限、在线同步或多人数据库。
-- “导航前往”会打开外部地图搜索，地点仍需用户自行核实。
-- 没有支付、订单、酒店、机票或真实库存。
+仓库已增加 `server/`、PostgreSQL 迁移、邮箱验证、真实 POI/模型适配、云端保存和成员协作。设置 `VITE_DEMO_ENABLED=false` 后，前端使用真实 API，失败时不会自动回退到演示结果。该模式仍须完成：
 
-正式上线前必须完成 [开发指南](docs/DEVELOPMENT.md) 中的后端、数据与安全改造，并逐项通过 [上线检查清单](docs/LAUNCH_CHECKLIST.md)。
+- 真实 SMTP、地图和模型配置及现场联调
+- AI 持久化任务、配额与费用控制
+- 交通、营业、预约和预算的确定性校验
+- 数据删除、导出、注销和找回密码
+- Linux Docker/Caddy、备份恢复、回滚与安全验收
+
+当前没有支付、订单、酒店、机票或真实库存。正式公开上线前必须逐项通过[安全整改](docs/SECURITY_REVIEW.md)、[中国大陆发布门槛](docs/CHINA_LAUNCH.md)和[上线检查清单](docs/LAUNCH_CHECKLIST.md)。
 
 ## 项目结构
 
@@ -167,6 +170,13 @@ location.reload()
 ## 下一步文档
 
 1. [产品需求与验收标准](docs/PRODUCT.md)
-2. [从原型到正式产品的开发指南](docs/DEVELOPMENT.md)
-3. [GitHub、Vercel 与正式环境部署指南](docs/DEPLOYMENT.md)
-4. [公测及正式上线检查清单](docs/LAUNCH_CHECKLIST.md)
+2. [正式 MVP 架构决策](docs/ARCHITECTURE.md)
+3. [从原型到正式产品的开发指南](docs/DEVELOPMENT.md)
+4. [上线负责人准备清单](docs/FOUNDER_TASKS.md)
+5. [中国大陆正式发布门槛](docs/CHINA_LAUNCH.md)
+6. [GitHub、Vercel 与正式环境部署指南](docs/DEPLOYMENT.md)
+7. [公测及正式上线检查清单](docs/LAUNCH_CHECKLIST.md)
+8. [安全审查与整改](docs/SECURITY_REVIEW.md)
+9. [验证报告](docs/TEST_REPORT.md)
+
+法律页面定制草案（不可未经复核直接发布）：[隐私政策](docs/legal/privacy-draft.md)、[用户协议](docs/legal/terms-draft.md)。

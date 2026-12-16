@@ -5,11 +5,18 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
+    "dev:server": "pnpm --dir server dev",
     "build": "tsc -b && vite build",
+    "build:server": "pnpm --dir server build",
+    "build:all": "pnpm build && pnpm --dir server build",
     "preview": "vite preview --host 0.0.0.0",
     "test": "vitest run",
     "test:watch": "vitest",
-    "verify:ui": "node scripts/verify-prototype.mjs"
+    "test:server": "pnpm --dir server test",
+    "test:all": "pnpm test && pnpm --dir server test",
+    "test:integration": "pnpm --dir server test:integration",
+    "verify:ui": "node scripts/verify-prototype.mjs",
+    "verify:deploy": "node scripts/verify-production-config.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",

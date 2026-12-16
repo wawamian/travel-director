@@ -1,6 +1,6 @@
-export type Screen = 'home' | 'plans' | 'workspace' | 'live'
+export type Screen = 'home' | 'plans' | 'workspace' | 'live' | 'privacy' | 'terms' | 'auth' | 'trips' | 'verify' | 'reset' | 'account'
 
-export type ActivityKind = 'food' | 'sight' | 'experience' | 'cafe'
+export type ActivityKind = 'food' | 'sight' | 'experience' | 'cafe' | 'transport' | 'hotel' | 'other'
 
 export interface Alternative {
   title: string
@@ -18,6 +18,10 @@ export interface Activity {
   time: string
   duration: number
   cost: number
+  costStatus?: 'unknown' | 'estimated' | 'confirmed'
+  poiId?: string
+  longitude?: number
+  latitude?: number
   location: string
   area: string
   description: string
@@ -40,19 +44,19 @@ export interface DayPlan {
 }
 
 export interface PlanOption {
-  id: 'slow' | 'balanced' | 'full'
+  id: string
   name: string
-  english: string
-  tagline: string
+  english?: string
+  tagline?: string
   description: string
-  price: number
-  walking: string
-  wake: string
-  intensity: number
-  color: string
-  softColor: string
-  highlights: string[]
-  tradeoff: string
+  price?: number
+  walking?: string
+  wake?: string
+  intensity?: number
+  color?: string
+  softColor?: string
+  highlights?: string[]
+  tradeoff?: string
   recommended?: boolean
 }
 

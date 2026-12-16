@@ -1,0 +1,39 @@
+# syntax=docker/dockerfile:1.7
+
+FROM node:24-bookworm-slim AS pnpm
+ENV PNPM_HOME=/pnpm \
+    PATH=/pnpm:$PATH \
+    COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+WORKDIR /app
+RUN corepack enable && corepack prepare pnpm@11.28.5 --activate
+
+FROM pnpm AS build
+COPY server/package.json server/pnpm-lock.yaml ./
+RUN --mount=type=cache,id=travel-director-api-pnpm,target=/pnpm/store \
+    pnpm install --frozen-lockfile
+COPY server/tsconfig.json ./
+COPY server/src ./src
+COPY server/tests ./tests
+COPY server/migrations ./migrations
+RUN pnpm build
+
+FROM pnpm AS production-dependencies
+COPY server/package.json server/pnpm-lock.yaml ./
+RUN --mount=type=cache,id=travel-director-api-pnpm,target=/pnpm/store \
+    pnpm install --prod --frozen-lockfile
+
+FROM node:24-bookworm-slim AS production
+ENV NODE_ENV=production \
+    HOST=0.0.0.0 \
+    PORT=3001 \
+    MIGRATIONS_DIR=migrations
+WORKDIR /app
+COPY --from=production-dependencies --chown=node:node /app/node_modules ./node_modules
+COPY --from=build --chown=node:node /app/package.json ./package.json
+COPY --from=build --chown=node:node /app/dist ./dist
+COPY --chown=node:node server/migrations ./migrations
+USER node
+EXPOSE 3001
+# Exact runtime targets of `pnpm migrate` and `pnpm start`.
+# A failed migration exits the container; the API never starts against an unmigrated DB.
+CMD ["sh", "-c", "node dist/src/db/migrate.js && exec node dist/src/index.js"]

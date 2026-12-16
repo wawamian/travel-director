@@ -15,34 +15,42 @@ import {
   Sparkles,
   Users,
 } from 'lucide-react'
-import { AvatarStack, Brand, Landscape } from './Ui'
+import { AvatarStack, Brand, Landscape, RegulatoryFooter } from './Ui'
+import type { TripBrief } from '../api/client'
 
 interface HomePageProps {
-  onGenerate: () => void
+  onGenerate: (brief: TripBrief) => void
   onOpenDemo: () => void
+  onOpenLegal: (page: 'privacy' | 'terms') => void
+  onOpenAccount: () => void
+  demoEnabled?: boolean
 }
 
-export function HomePage({ onGenerate, onOpenDemo }: HomePageProps) {
+export function HomePage({ onGenerate, onOpenDemo, onOpenLegal, onOpenAccount, demoEnabled = true }: HomePageProps) {
   const [prompt, setPrompt] = useState('3 个朋友，元旦想去泉州玩 3 天。不想早起，偏爱古城、小吃和有点设计感的小店，总预算 6000 元。')
   const [travelers, setTravelers] = useState(3)
   const [budget, setBudget] = useState(6000)
   const [originIndex, setOriginIndex] = useState(0)
   const [dateIndex, setDateIndex] = useState(0)
   const origins = ['上海', '杭州', '北京', '广州']
-  const dates = ['1月1日 — 3日', '1月8日 — 10日', '2月1日 — 3日']
+  const dates = [
+    { label: '1月1日 — 3日', startDate: '2027-01-01', endDate: '2027-01-03' },
+    { label: '1月8日 — 10日', startDate: '2027-01-08', endDate: '2027-01-10' },
+    { label: '2月1日 — 3日', startDate: '2027-02-01', endDate: '2027-02-03' },
+  ]
 
   return (
     <div className="home-page">
       <header className="site-header shell">
         <Brand />
         <nav className="main-nav" aria-label="主导航">
-          <button onClick={onOpenDemo}>我的旅程</button>
+          <button onClick={onOpenAccount}>我的旅程</button>
           <a href="#how-it-works">如何工作</a>
           <a href="#inspiration">旅行灵感</a>
         </nav>
         <div className="header-actions">
-          <button className="text-button" onClick={onOpenDemo}>查看演示</button>
-          <button className="avatar avatar-you" aria-label="个人中心">林</button>
+          <button className="text-button" onClick={demoEnabled ? onOpenDemo : onOpenAccount}>{demoEnabled ? '查看演示' : '账号登录'}</button>
+          <button className="avatar avatar-you" aria-label="账号登录或我的旅程" onClick={onOpenAccount}>林</button>
         </div>
       </header>
 
@@ -55,16 +63,16 @@ export function HomePage({ onGenerate, onOpenDemo }: HomePageProps) {
 
             <div className="prompt-composer">
               <label htmlFor="trip-prompt">这一次，想去哪里？</label>
-              <textarea id="trip-prompt" value={prompt} onChange={(event) => setPrompt(event.target.value)} rows={3} />
+              <textarea id="trip-prompt" value={prompt} maxLength={4000} onChange={(event) => setPrompt(event.target.value)} rows={3} />
               <div className="trip-controls">
                 <button className="trip-control" onClick={() => setOriginIndex((originIndex + 1) % origins.length)} title="点击切换出发地"><MapPin size={16} /><span><small>出发地</small>{origins[originIndex]}</span><ChevronDown size={14} /></button>
-                <button className="trip-control" onClick={() => setDateIndex((dateIndex + 1) % dates.length)} title="点击切换演示日期"><CalendarDays size={16} /><span><small>出行日期</small>{dates[dateIndex]}</span><ChevronDown size={14} /></button>
+                <button className="trip-control" onClick={() => setDateIndex((dateIndex + 1) % dates.length)} title="点击切换演示日期"><CalendarDays size={16} /><span><small>出行日期</small>{dates[dateIndex].label}</span><ChevronDown size={14} /></button>
                 <button className="trip-control" onClick={() => setTravelers(travelers === 6 ? 1 : travelers + 1)} aria-label="增加同行人数"><Users size={16} /><span><small>同行人</small>{travelers} 人</span><ChevronDown size={14} /></button>
                 <button className="trip-control" onClick={() => setBudget(budget >= 12000 ? 3000 : budget + 1500)} aria-label="调整总预算"><CircleDollarSign size={16} /><span><small>总预算</small>¥ {budget.toLocaleString()}</span><ChevronDown size={14} /></button>
               </div>
               <div className="composer-footer">
                 <span><Sparkles size={14} />会同时给你 3 种不同节奏的方案</span>
-                <button className="primary-button generate-button" onClick={onGenerate} disabled={!prompt.trim()}>
+                <button className="primary-button generate-button" onClick={() => onGenerate({ prompt, origin: origins[originIndex], destination: '泉州', startDate: dates[dateIndex].startDate, endDate: dates[dateIndex].endDate, travelers, budget })} disabled={!prompt.trim()}>
                   生成旅行剧本 <ArrowRight size={18} />
                 </button>
               </div>
@@ -111,7 +119,8 @@ export function HomePage({ onGenerate, onOpenDemo }: HomePageProps) {
           </div>
         </section>
       </main>
-      <footer className="home-footer shell"><Brand compact /><span>把计划交给导演，把期待留给旅行。</span><button onClick={onOpenDemo}>打开泉州演示旅程 <ArrowRight size={15} /></button></footer>
+      <footer className="home-footer shell"><Brand compact /><span>把计划交给导演，把期待留给旅行。</span><button className="footer-legal-link" onClick={() => onOpenLegal('privacy')}>隐私政策</button><button className="footer-legal-link" onClick={() => onOpenLegal('terms')}>用户协议</button>{demoEnabled && <button onClick={onOpenDemo}>打开泉州演示旅程 <ArrowRight size={15} /></button>}</footer>
+      <RegulatoryFooter />
     </div>
   )
 }

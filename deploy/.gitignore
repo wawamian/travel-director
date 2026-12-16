@@ -1,0 +1,6 @@
+.env
+backups/
+*.dump
+*.dump.sha256
+*.partial.*
+.validation/
