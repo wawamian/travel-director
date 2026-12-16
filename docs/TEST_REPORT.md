@@ -15,7 +15,8 @@
 | 前端生产构建 | PASS | TypeScript + Vite |
 | 后端生产构建 | PASS | TypeScript + Fastify runtime load |
 | PostgreSQL 现场集成 | 30 passed / 0 failed / 0 skipped | 六个套件：001–004、AI jobs、walking、静态地图、生命周期与并发 |
-| Docker/Caddy | 未现场运行 | 本机无 Docker；必须到 Linux 云主机验证 |
+| Docker/Caddy Linux 冒烟 | PASS | GitHub Ubuntu 真实镜像、Compose、Caddy、4 个迁移、health/ready/SPA；run 49749379834 |
+| 生产 preflight 自检 | PASS | 合法配置接受，演示开启/HTTP/缺 SMTP 配置拒绝，不输出密钥 |
 
 ## 真实 PostgreSQL 验证
 
@@ -51,6 +52,12 @@
 - 最新临时实例：`pg_ctl fast stop` 正常关闭，后台任务退出码 0。
 - `pg_isready 127.0.0.1:55432`：no response。
 
+## Linux Docker / Caddy 现场验证
+
+GitHub Actions run `49749379834` 的 `docker-smoke` 任务已在 Ubuntu 实际完成：两种 Compose 配置校验、Caddy validate、前后端镜像构建、PostgreSQL/API healthy、SPA fallback、health/ready 和 4 个迁移检查。日志最终输出 `DOCKER_SMOKE_OK migrations=4 health=ok ready=ok spa=ok caddy=ok`，随后销毁临时容器与卷。
+
+该结果证明 Linux 容器拓扑可运行，不证明真实域名 HTTPS、SMTP、地图/模型、云数据库或备份恢复已验收。
+
 ## 真实全栈浏览器验证
 
 在隔离随机 schema 中运行 migrations 001–004，启动真实 Fastify、持久化 worker、Vite、FILE mail 和 Chrome；地图/模型为 127.0.0.1 fake 协议上游。完成：
@@ -82,4 +89,4 @@ pnpm build:all
 pnpm verify:ui
 ```
 
-还需要在 Linux 完成 Docker、Caddy、HTTPS、SMTP、地图、模型、备份恢复和回滚验收，才能重新评估公开上线。
+还需要在目标云主机完成真实域名 HTTPS、SMTP、地图、模型、云数据库、备份恢复和回滚验收，才能重新评估公开上线。

@@ -8,7 +8,7 @@
 
 | 阻断项 | 风险 | 当前整改 |
 |---|---|---|
-| Docker 生产构建默认带演示模式 | 正式镜像绕过真实账号与生成链路 | `Dockerfile.web` 增加显式 Vite ARG/ENV；Compose 默认 `VITE_DEMO_ENABLED=false`，未明确 true/false 时构建失败；待 Linux 镜像实证 |
+| Docker 生产构建默认带演示模式 | 正式镜像绕过真实账号与生成链路 | 显式 Vite ARG/ENV、Compose 默认 false、缺失构建失败；GitHub Ubuntu 真实 Docker/Caddy 冒烟 run 49749379834 已通过 |
 | SPA 切换行程/账号丢失未保存修改 | 防抖期间或失败草稿被清空 | 统一 `flush` 保存屏障；失败可取消/重试/明确放弃；退出登录先保存再退出；`beforeunload` 保留；待端到端实证 |
 | 邮箱只验证格式，协作者身份可冒用 | 抢先注册他人邮箱并获得受邀权限 | 已实现哈希验证 token、SMTP/file outbox、未验证不可登录/受邀、验证与重发；002 迁移已在真实 PostgreSQL 场景通过，生产 SMTP 仍待现场验收 |
 
@@ -51,7 +51,7 @@
 
 ## 发布前仍需现场验证
 
-- Linux Docker build、`docker compose config`、Caddy validate、容器健康检查。
+- Linux Docker build、`docker compose config`、Caddy validate、容器健康检查（已在 GitHub run 49749379834 通过）。
 - 真实 PostgreSQL 迁移、邀请码竞争、revision 并发、权限撤销。
 - 邮箱 SMTP 投递、验证链接、重发、过期与撤销。
 - HTTPS Cookie、Origin/CSRF、模型超时和费用限额。

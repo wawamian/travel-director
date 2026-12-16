@@ -39,6 +39,9 @@ jobs:
       - name: Verify deployment safety configuration
         run: pnpm verify:deploy
 
+      - name: Verify production preflight checker
+        run: node deploy/preflight.mjs --self-test
+
       - name: Build frontend production assets
         run: pnpm build
 

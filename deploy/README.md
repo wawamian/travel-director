@@ -29,6 +29,21 @@ PostgreSQL（仅 Compose 内部网络，持久卷）
 | `.env.example` | 无密钥示例；复制为 `deploy/.env` 后填写 |
 | `backup.sh` | 经 Compose 执行 `pg_dump`，禁止覆盖已有备份 |
 | `restore.sh` | 高风险恢复，显式确认、校验、停 API、恢复及健康等待 |
+| `ci-smoke.sh` | GitHub Ubuntu 真实构建镜像、启动 Compose/Caddy/PostgreSQL 并验证迁移与健康 |
+| `preflight.mjs` | 生产环境字段自检，只报告缺失字段，不输出密钥 |
+
+## 1.1 生产配置自检
+
+填写 `deploy/.env` 后，在云主机执行（不要输出该文件内容）：
+
+```bash
+set -a
+source deploy/.env
+set +a
+node deploy/preflight.mjs
+```
+
+自检要求正式域名与 HTTPS、关闭演示、Secure Cookie、运营与备案信息、SMTP、真实地图/模型、数据库 TLS 和生成配额。`REQUIRE_ICP` 目前由检查项默认要求正式备案号；预发布请勿将 `:80` 配置冒充生产。可先运行无副作用的 `node deploy/preflight.mjs --self-test` 验证检查器。
 
 ## 2. 前置条件
 
