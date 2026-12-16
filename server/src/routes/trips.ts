@@ -15,6 +15,7 @@ import {
   tripStatusSchema,
 } from '../lib/schemas.js'
 import type { MemberRole } from '../lib/permissions.js'
+import { assertTripVerificationComplete } from '../lib/verification.js'
 
 interface TripRow {
   id: string
@@ -201,7 +202,13 @@ export function registerTripRoutes(app: FastifyInstance, pool: Pool) {
     const trip = await withTransaction(pool, async (client) => {
       const current = await lockTripRow(client, id, input.expectedRevision)
       await requireTripPermission(client, request, id, 'update')
+      const nextDays = input.days ?? current.days
+      if (input.status === 'confirmed') assertTripVerificationComplete(nextDays)
+      const nextStatus = input.days && current.status === 'confirmed' && input.status !== 'confirmed'
+        ? 'planning'
+        : input.status ?? current.status
       const changedFields = ['title', 'status', 'brief', 'days'].filter((key) => key in input)
+      if (nextStatus !== current.status && !changedFields.includes('status')) changedFields.push('status')
       const updated = await client.query<TripRow>(
         `UPDATE trips SET title = $3, status = $4, brief = $5::jsonb, days = $6::jsonb,
          revision = revision + 1, updated_at = now()
@@ -210,9 +217,9 @@ export function registerTripRoutes(app: FastifyInstance, pool: Pool) {
           id,
           input.expectedRevision,
           input.title ?? current.title,
-          input.status ?? current.status,
+          nextStatus,
           JSON.stringify(input.brief ?? current.brief),
-          JSON.stringify(input.days ?? current.days),
+          JSON.stringify(nextDays),
         ],
       )
       const next = updated.rows[0]

@@ -60,7 +60,7 @@ travel-director 真实全栈浏览器验收
   - Fastify 使用 127.0.0.1:3001，Vite 使用 REAL_STACK_ORIGIN。
 
 覆盖：邀请码注册 → FILE 邮件 fragment 验证并自动登录 → 新建泉州旅行 →
-持久化 AI job → 方案页 → 工作台费用/时间修改及云端保存 → API 复核 →
+持久化 AI job、确定性 walking 路线与方案页 → 工作台费用/时间修改及云端保存 → API 复核 →
 执行页已到达及 progress API → 浏览器导出 JSON 与敏感字段检查。
 
 注意：fake AMap / OpenAI-compatible 上游只验证链路，不验证真实旅行内容。
@@ -193,6 +193,8 @@ function staticCheck() {
     'server/dist/src/index.js',
     'server/dist/src/db/migrate.js',
     'server/dist/src/lib/crypto.js',
+    'server/dist/src/providers/amap-walking.js',
+    'server/dist/src/generation/routing.js',
     'node_modules/vite/bin/vite.js',
     ...MIGRATIONS.map((name) => `server/migrations/${name}`),
   ]
@@ -269,11 +271,30 @@ async function startFakeProviders() {
     { id: 'e2e-poi-tea', name: '验收地点·茶室（模拟）', address: '泉州测试地址 C', location: '118.5960,24.9160' },
     { id: 'e2e-poi-museum', name: '验收地点·展馆（模拟）', address: '泉州测试地址 D', location: '118.6020,24.9200' },
   ]
-  const calls = { amap: 0, model: 0 }
+  const calls = { amap: 0, walking: 0, model: 0 }
   const expectedKey = 'real-stack-protocol-fixture'
 
   const amap = await startFakeUpstream('AMap', async (request, response) => {
     const url = new URL(request.url, 'http://127.0.0.1')
+    if (request.method === 'GET' && url.pathname === '/v3/direction/walking') {
+      const coordinates = [url.searchParams.get('origin'), url.searchParams.get('destination')]
+      const validCoordinates = coordinates.every((value) => {
+        const parts = value?.split(',').map(Number)
+        return parts?.length === 2 && parts.every(Number.isFinite)
+      })
+      if (url.searchParams.get('key') !== expectedKey || !validCoordinates) {
+        response.writeHead(400, { 'content-type': 'application/json' }).end(JSON.stringify({ status: '0' }))
+        return
+      }
+      calls.walking += 1
+      response.writeHead(200, { 'content-type': 'application/json;charset=utf-8' })
+      response.end(JSON.stringify({
+        status: '1',
+        info: 'OK',
+        route: { paths: [{ distance: '500', duration: '600' }] },
+      }))
+      return
+    }
     if (request.method !== 'GET' || url.pathname !== '/v3/place/text') {
       response.writeHead(404).end()
       return
@@ -485,6 +506,31 @@ async function pollApi(request, apiPath, predicate, timeout = DEFAULT_TIMEOUT) {
   fail(`API condition was not met for ${apiPath} within ${timeout} ms`)
 }
 
+function assertDayRoutes(days, label) {
+  if (!Array.isArray(days) || days.length === 0) fail(`${label} contains no days`)
+  for (const day of days) {
+    if (!Array.isArray(day.activities) || day.activities.length < 3) fail(`${label} does not contain the expected fixture activities`)
+    const firstTravel = day.activities[0].travelFromPrevious
+    if (firstTravel?.status !== 'not_applicable' || firstTravel.source !== 'system' || firstTravel.distanceMeters !== 0 || firstTravel.durationSeconds !== 0) {
+      fail(`${label} has an invalid first-node travelFromPrevious marker`)
+    }
+    for (const activity of day.activities.slice(1)) {
+      const travel = activity.travelFromPrevious
+      if (travel?.status !== 'verified' || travel.source !== 'amap' || travel.distanceMeters !== 500 || travel.durationSeconds !== 600) {
+        fail(`${label} is missing a verified deterministic AMap walking route`)
+      }
+    }
+  }
+}
+
+function assertGeneratedPlanRoutes(plans) {
+  if (!Array.isArray(plans) || plans.length !== 3) fail('Expected three routed generated plans')
+  for (const plan of plans) {
+    if (plan.routingStatus !== 'verified') fail('Generated plan routingStatus is not verified')
+    assertDayRoutes(plan.days, 'generated plan days')
+  }
+}
+
 function assertSafeTripExport(data, context) {
   const forbiddenKeys = /(password|token|secret|cookie|session|invite|authorization|database_url)/i
   const visit = (value) => {
@@ -505,6 +551,7 @@ function assertSafeTripExport(data, context) {
   if (!Array.isArray(data.members) || data.members.some((member) => 'email' in member)) fail('Trip export exposed a member email')
   if (data.meta?.aiAssisted !== true || data.trip?.id !== context.tripId) fail('Trip export metadata or trip identity is invalid')
   if (!data.progress?.some((item) => item.activityId === context.activityId && item.completedAt)) fail('Trip export omitted completed execution progress')
+  assertDayRoutes(data.trip.days, 'exported trip days')
 }
 
 async function runBrowser(config, inviteCode) {
@@ -578,11 +625,15 @@ async function runBrowser(config, inviteCode) {
   if (storedJobs.rows[0]?.status !== 'succeeded') fail('Persistent generation job did not succeed in PostgreSQL')
   const job = await apiJson(context.request, 'GET', `/api/generation-jobs/${storedJobs.rows[0].id}`)
   if (job.job.status !== 'succeeded' || job.job.candidateCount !== 4 || job.job.planIds.length !== 3) fail('Generation job API result is incomplete')
+  const generatedTrip = (await apiJson(context.request, 'GET', `/api/trips/${tripId}`)).trip
+  assertGeneratedPlanRoutes(generatedTrip.plans)
+  completedChecks.push('generated plans persisted first-node not_applicable and subsequent verified AMap walking metadata (500m/600s)')
   completedChecks.push('new Quanzhou trip waited for the persistent AI job and displayed validated real-protocol plans')
 
   await page.getByRole('button', { name: /进入导演工作台/ }).click()
   await page.locator('.director-workspace').waitFor()
   let selectedTrip = (await apiJson(context.request, 'GET', `/api/trips/${tripId}`)).trip
+  assertDayRoutes(selectedTrip.days, 'selected trip days')
   const activityId = selectedTrip.days[0]?.activities[0]?.id
   if (!activityId) fail('Selected plan has no first activity')
   const previousRevision = selectedTrip.revision
@@ -595,10 +646,11 @@ async function runBrowser(config, inviteCode) {
   })).trip
   const persistedActivity = selectedTrip.days[0].activities[0]
   if (persistedActivity.costStatus !== 'estimated') fail('Cloud save did not preserve the edited cost status')
+  assertDayRoutes(selectedTrip.days, 'cloud-saved trip days')
   const workspaceScreenshot = path.join(ARTIFACTS, `real-stack-${currentRunId}-workspace.png`)
   await page.screenshot({ path: workspaceScreenshot, fullPage: true })
   resources.screenshots.push(workspaceScreenshot)
-  completedChecks.push('workspace time/cost edits reached 云端已保存 and were independently confirmed through the trip API')
+  completedChecks.push('workspace time/cost edits reached 云端已保存; API confirmed edits and verified walking metadata persisted')
 
   await page.getByRole('button', { name: '进入执行模式', exact: true }).click()
   await page.locator('.next-scene-card').waitFor()
@@ -620,7 +672,7 @@ async function runBrowser(config, inviteCode) {
   const exported = JSON.parse(await readFile(downloadPath, 'utf8'))
   assertSafeTripExport(exported, { email, password, inviteCode, tripId, activityId })
   await download.delete()
-  completedChecks.push('browser trip JSON export contained AI metadata/progress and excluded credentials, sessions, tokens, and member emails')
+  completedChecks.push('browser trip JSON export contained AI metadata, progress, and verified walking routes while excluding sensitive fields')
 
   if (pageErrors.length > 0) fail(`Browser page errors occurred: ${redact(pageErrors.join('; '))}`)
   completedChecks.push('no uncaught browser page errors; browser network routing blocked non-local requests')
@@ -766,7 +818,7 @@ async function run() {
     await waitForHttp('Vite frontend', activeConfig.origin, vite, DEFAULT_TIMEOUT, true)
     completedChecks.push('real Fastify/worker and Vite started with local fake upstreams, FILE mail, correct CORS, and insecure cookies limited to local HTTP')
     await runBrowser(activeConfig, inviteCode)
-    if (!fakeCalls.amap || !fakeCalls.model) fail('The generation flow did not call both local protocol fixtures')
+    if (!fakeCalls.amap || !fakeCalls.walking || !fakeCalls.model) fail('The generation flow did not call POI, walking-route, and model local protocol fixtures')
   } catch (error) {
     failure = error
   } finally {
@@ -776,7 +828,7 @@ async function run() {
   const output = {
     ok: !failure && resources.cleanupErrors.length === 0,
     checks: completedChecks,
-    fakeUpstreams: fakeCalls ? { amapRequests: fakeCalls.amap, openAiCompatibleRequests: fakeCalls.model, note: 'protocol fixtures only; not real travel-content validation' } : null,
+    fakeUpstreams: fakeCalls ? { amapRequests: fakeCalls.amap, walkingRouteRequests: fakeCalls.walking, openAiCompatibleRequests: fakeCalls.model, note: 'protocol fixtures only; not real travel-content validation' } : null,
     screenshots: resources.screenshots.map((file) => path.relative(ROOT, file)),
     logs: publicLogPaths(),
     cleanup: {

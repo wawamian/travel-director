@@ -53,6 +53,17 @@ export const briefSchema = z.object({
   constraints: constraintsSchema.optional(),
 }).strict()
 
+const travelFromPreviousSchema = z.object({
+  distanceMeters: z.number().finite().nonnegative(),
+  durationSeconds: z.number().int().nonnegative(),
+  source: z.enum(['amap', 'test', 'system']),
+  status: z.enum(['verified', 'unverified', 'not_applicable']),
+}).strict().superRefine((travel, context) => {
+  if (travel.status === 'verified' && (travel.source !== 'amap' || travel.durationSeconds <= 0)) {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: 'Verified walking routes must use AMap and a positive duration' })
+  }
+})
+
 export const activitySchema = z.object({
   id: z.string().trim().min(1).max(120),
   poiId: z.string().trim().min(1).max(200).nullable().optional(),
@@ -65,6 +76,10 @@ export const activitySchema = z.object({
   costStatus: z.enum(['unknown', 'estimated', 'confirmed']).optional(),
   longitude: z.number().finite().min(-180).max(180).optional(),
   latitude: z.number().finite().min(-90).max(90).optional(),
+  travelFromPrevious: travelFromPreviousSchema.optional(),
+  verificationStatus: z.enum(['unverified', 'verified']).default('unverified'),
+  openingHoursText: z.string().trim().max(500).optional(),
+  verificationSource: z.string().trim().max(200).optional(),
   locked: z.boolean().default(false),
   position: z.number().int().min(0).max(10_000),
   planB: z.record(z.unknown()).optional(),

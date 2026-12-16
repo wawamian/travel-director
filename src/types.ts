@@ -22,6 +22,15 @@ export interface Activity {
   poiId?: string
   longitude?: number
   latitude?: number
+  travelFromPrevious?: {
+    distanceMeters: number
+    durationSeconds: number
+    source: string
+    status: 'verified' | 'unverified' | 'not_applicable'
+  }
+  verificationStatus?: 'unverified' | 'verified'
+  openingHoursText?: string
+  verificationSource?: string
   location: string
   area: string
   description: string
@@ -58,6 +67,9 @@ export interface PlanOption {
   highlights?: string[]
   tradeoff?: string
   recommended?: boolean
+  scheduleAdjusted?: boolean
+  routingStatus?: 'verified' | 'unverified'
+  adjustedActivityIds?: string[]
 }
 
 export interface Member {

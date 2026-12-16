@@ -153,6 +153,7 @@ test('account lifecycle, exports, progress, and deletion isolation on real Postg
         pool: context.pool,
         config: loadConfig({ NODE_ENV: 'test', DATABASE_URL: 'postgresql://localhost/test' }),
         poiProvider, modelProvider,
+        allowUnverifiedRoutes: true,
       })
       const running = generationWorker.runOne()
       await started

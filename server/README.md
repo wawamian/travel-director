@@ -19,6 +19,8 @@
 - provider 上游 JSON 边界校验及生产上游 HTTPS 强制要求
 - PostgreSQL 持久化生成任务、同 trip+key 幂等、原子用户/行程配额
 - DB worker 有限并发、SKIP LOCKED claim、lease/heartbeat、重启 queued/stale 恢复
+- AMap walking 真实路线、坐标对缓存、限并发交通查询和确定性时间轴排程
+- 节点人工核实字段、confirmed 完整性门槛及修改 days 自动退回 planning
 
 ## 1. 环境准备
 
@@ -203,13 +205,14 @@ SMTP_FROM=Travel Director <mail@example.com>
 | `GENERATION_USER_DAILY_LIMIT` | `5` | 每用户 24 小时新任务配额，默认安全小值 |
 | `GENERATION_TRIP_HOURLY_LIMIT` | `3` | 每行程 1 小时新任务配额 |
 | `GENERATION_MODEL_MAX_TOKENS` | `4000` | OpenAI-compatible `max_tokens` 上限 |
+| `GENERATION_ROUTE_CONCURRENCY` | `3` | 每个 job 内不同坐标对的 walking 路线查询并发上限 |
 | `GENERATION_WORKER_ENABLED` | `true` | 主进程是否启动内嵌 DB worker |
 | `GENERATION_WORKER_CONCURRENCY` | `2` | 单进程全局执行任务并发上限 |
 | `GENERATION_WORKER_POLL_MS` | `1000` | queued/stale 任务轮询间隔 |
 | `GENERATION_HEARTBEAT_MS` | `15000` | running lease 心跳间隔 |
 | `GENERATION_JOB_STALE_MS` | `120000` | running 心跳多久后可被其他 worker 恢复 |
 
-未配置地图或模型时，生成接口分别返回 503 `MAP_PROVIDER_NOT_CONFIGURED` 或 `MODEL_PROVIDER_NOT_CONFIGURED`。不会使用演示 POI 或演示行程降级。生产环境 `AMAP_API_BASE` 与配置后的 `LLM_BASE_URL` 必须 HTTPS；本地 development/test 可使用 HTTP。上游 envelope 不符合 schema 或返回非法 JSON 时，分别返回 502 `MAP_PROVIDER_INVALID_RESPONSE` / `MODEL_PROVIDER_INVALID_RESPONSE`，不会误当作客户端 400。
+未配置地图或模型时，生成接口分别返回 503 `MAP_PROVIDER_NOT_CONFIGURED` 或 `MODEL_PROVIDER_NOT_CONFIGURED`。不会使用演示 POI 或演示行程降级。生产环境 `AMAP_API_BASE` 与配置后的 `LLM_BASE_URL` 必须 HTTPS；本地 development/test 可使用 HTTP。上游 envelope 不符合 schema 或返回非法 JSON 时，分别返回 502 `MAP_PROVIDER_INVALID_RESPONSE` / `MODEL_PROVIDER_INVALID_RESPONSE`，不会误当作客户端 400。Walking 路线使用官方 `/v3/direction/walking`，路线错误统一为 502/504 `MAP_ROUTE_*`，不会泄露 key。生产保存生成结果前必须完成所需路线的 verified 校验，不能默认把交通时间视为 0。
 
 ## 7. API 摘要
 
@@ -283,6 +286,33 @@ Forgot password 对存在、不存在及投递失败均返回 202 `{ "accepted":
 每用户 24h、每 trip 1h 配额在事务内原子检查，所有新 job（包括失败）都计入；超限返回 429 `GENERATION_QUOTA_EXCEEDED`，details.scope 为 user 或 trip。幂等 replay 不消耗新配额。
 
 内嵌 worker 使用 `FOR UPDATE SKIP LOCKED` claim，单进程并发由配置限制。每次 claim 写唯一 lease，running 期间 heartbeat；queued 在重启后可立即领取，超时 running 会被新 lease 恢复。外部调用在事务外，最终成功写入前再次锁定 job/trip，并检查 lease、成员权限和 expectedRevision，旧 worker 无法覆盖新 lease 的结果。当前未实现生成任务取消；`GENERATION_WORKER_ENABLED=false` 时任务会持续排队，直到启用 worker。Trip/account 硬删除会级联删除相关 jobs；worker 最终按 trip→job 顺序加锁并条件更新，已删除数据不会被迟到的模型结果复活。
+
+### 交通感知排程与人工确认
+
+模型结构校验后、落库前，worker 会对每个 plan/day 的相邻真实 POI 查询 walking 路线。相同坐标对在同一批三方案中共享缓存，不同坐标对按 `GENERATION_ROUTE_CONCURRENCY` 限并发。外部路线调用仍在事务外，最终 lease/权限/revision 检查不变。
+
+后续活动开始时间确定性取 `max(模型开始时间, 上一活动实际结束时间 + ceil(步行秒数/60))`，保留 duration 和锁定项；需要移动的锁定项、超过午夜或不可行安排返回 job 失败 `GENERATION_ROUTE_CONFLICT`，不保存 plans。模型原始重叠不再提前阻断，而是在该阶段统一消解；原始活动自身超过午夜仍属非法输入。
+
+生成节点新增字段：
+
+```json
+{
+  "time": "11:10",
+  "travelFromPrevious": {
+    "distanceMeters": 500,
+    "durationSeconds": 600,
+    "source": "amap",
+    "status": "verified"
+  },
+  "verificationStatus": "unverified",
+  "openingHoursText": "人工核实后填写",
+  "verificationSource": "人工核实来源"
+}
+```
+
+每 day 第一节点 travel 为 `system/not_applicable`。Plan 另有 `scheduleAdjusted`、`routingStatus`、`adjustedActivityIds`，前端可提示发生过的顺延。测试显式使用 `test/unverified`，生产禁止该绕过。真实 POI/未知费用保持不变；模型和路线 provider 不会自动把 `verificationStatus` 标为 verified。
+
+PATCH status 改为 confirmed 时，服务端检查所选 days：所有 activity 必须人工 verified；相邻真实地图生成节点必须具有 verified walking route，首节点和无 poiId 的自定义节点可豁免。缺失返回 409 `TRIP_VERIFICATION_INCOMPLETE`，details 包含 `missingActivityVerifications`、`missingRouteVerifications`、`missingCount`。已 confirmed 行程 PATCH days 时，除非同请求重新通过 confirmed 校验，否则自动回到 planning。
 
 ### 成员与投票
 
@@ -375,6 +405,8 @@ pnpm test
 - provider 非法 JSON/schema 的 502 映射与生产 HTTPS 上游限制
 - brief constraints 总大小、深度、数组和自然语言上限
 - job API 不泄露 brief/plans、保守配额默认值和模型 max_tokens
+- walking 交通顺延、超午夜、坐标缓存、路线限并发及生产禁止 unverified 绕过
+- confirmed 人工/路线核实缺失计数和自定义节点豁免
 
 ### 真实 PostgreSQL 集成测试
 
@@ -434,6 +466,8 @@ export TEST_DATABASE_ALLOW_REMOTE=true
 - 密码重置防枚举、过期/复用、session 撤销
 - 导出敏感字段扫描、个人 progress 隔离、非 owner 删除阻断
 - trip/account 级联删除与运行中 worker 防复活
+- fake walking 路线导致顺延、超午夜拒绝、上游失败不改 trip、route 字段持久化
+- confirmed 缺失人工核实阻断、完整核实通过、修改 days 自动 planning
 
 当前生产接口对**非成员**返回 404 `TRIP_NOT_FOUND`，用于避免泄露行程是否存在；测试按这一实际契约验证。对仍是成员但权限不足的 viewer，写操作验证为 403 `FORBIDDEN`。如果产品决定让非成员也统一返回 403，需要先调整生产权限路由及对应测试。
 

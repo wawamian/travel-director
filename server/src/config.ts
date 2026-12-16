@@ -45,6 +45,7 @@ const envSchema = z.object({
   GENERATION_USER_DAILY_LIMIT: z.coerce.number().int().min(1).max(100).default(5),
   GENERATION_TRIP_HOURLY_LIMIT: z.coerce.number().int().min(1).max(100).default(3),
   GENERATION_MODEL_MAX_TOKENS: z.coerce.number().int().min(256).max(32000).default(4000),
+  GENERATION_ROUTE_CONCURRENCY: z.coerce.number().int().min(1).max(10).default(3),
   GENERATION_WORKER_ENABLED: booleanValue.default('true'),
   GENERATION_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(2),
   GENERATION_WORKER_POLL_MS: z.coerce.number().int().min(100).max(60000).default(1000),

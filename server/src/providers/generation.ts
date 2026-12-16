@@ -42,15 +42,12 @@ export function validateGeneratedPlans(raw: unknown, candidates: Poi[]) {
             locationText: poi.address,
             longitude: poi.longitude,
             latitude: poi.latitude,
+            verificationStatus: 'unverified',
             locked: false,
             position: index,
           }
-        }).sort((a, b) => a.time.localeCompare(b.time)).map((activity, index, ordered) => {
+        }).sort((a, b) => a.time.localeCompare(b.time)).map((activity, index) => {
           const start = timeInMinutes(activity.time)
-          const previous = ordered[index - 1]
-          if (previous && start < timeInMinutes(previous.time) + previous.durationMinutes) {
-            throw new AppError(502, 'GENERATION_TIME_OVERLAP', 'Model returned overlapping activities without a valid schedule')
-          }
           if (start + activity.durationMinutes > 24 * 60) {
             throw new AppError(502, 'GENERATION_TIME_OVERLAP', 'Model returned an activity extending past midnight')
           }

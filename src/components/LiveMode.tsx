@@ -41,6 +41,7 @@ interface LiveModeProps {
   destination?: string
   memberCount?: number
   tripId?: string
+  tripStatus?: string
 }
 
 type LiveTab = 'today' | 'schedule' | 'budget'
@@ -52,7 +53,7 @@ function LiveKindIcon({ kind }: { kind: ActivityKind }) {
   return <Palette size={18} />
 }
 
-export function LiveMode({ days, setDays, onBack, notify, isReal = false, travelerCount, budgetTotal, canEdit = true, destination = '泉州', memberCount, tripId }: LiveModeProps) {
+export function LiveMode({ days, setDays, onBack, notify, isReal = false, travelerCount, budgetTotal, canEdit = true, destination = '泉州', memberCount, tripId, tripStatus }: LiveModeProps) {
   const [dayId, setDayId] = useState(days[0].id)
   const [completed, setCompleted] = useState<string[]>(isReal ? [] : ['brunch'])
   const [progressSaving, setProgressSaving] = useState(false)
@@ -63,6 +64,7 @@ export function LiveMode({ days, setDays, onBack, notify, isReal = false, travel
   const next = currentDay.activities[nextIndex === -1 ? currentDay.activities.length - 1 : nextIndex]
   const knownActivityCost = days.reduce((sum, day) => sum + day.activities.reduce((daySum, item) => daySum + (item.costStatus === 'unknown' ? 0 : item.cost), 0), 0)
   const hasUnknownCost = days.some((day) => day.activities.some((item) => item.costStatus === 'unknown'))
+  const unverifiedCount = days.reduce((sum, day) => sum + day.activities.filter((item) => item.verificationStatus !== 'verified').length, 0)
   const total = isReal ? knownActivityCost : getTotalCost(days)
   const activityCost = isReal ? knownActivityCost : total - BASE_COST_PER_PERSON
   const people = travelerCount ?? (isReal ? 0 : 3)
@@ -150,13 +152,14 @@ export function LiveMode({ days, setDays, onBack, notify, isReal = false, travel
           <div className="live-day-switcher" aria-label="切换执行日期">{days.map((day) => <button key={day.id} className={day.id === currentDay.id ? 'active' : ''} onClick={() => setDayId(day.id)}>{day.label}<small>{day.date}</small></button>)}</div>
 
           <div className="live-content">
+            {isReal && (tripStatus !== 'confirmed' || unverifiedCount > 0) && <div className="live-unconfirmed-banner">草稿预览 · {unverifiedCount > 0 ? `${unverifiedCount} 个节点待核验` : '行程尚未确认'}，请勿直接作为出发依据。</div>}
             {tab === 'today' && next && <>
               <section className="next-scene-card">
                 <div className="next-scene-map">
                   <svg viewBox="0 0 430 150" preserveAspectRatio="none" aria-hidden="true"><rect width="430" height="150" fill="#e3e7dc" /><g fill="none" stroke="#faf8f1" strokeWidth="8"><path d="M-10 110L445 30" /><path d="M50-10L150 170" /><path d="M260-10L330 170" /></g><path d="M56 116C135 109 159 58 235 70s89-16 140-30" fill="none" stroke="#df805a" strokeWidth="3" strokeDasharray="5 5" /><circle cx="56" cy="116" r="7" fill="#fff" stroke="#173f35" strokeWidth="4" /><circle cx="375" cy="40" r="9" fill="#ef8354" stroke="#fff" strokeWidth="4" /></svg>
-                  <span className="walk-time"><Footprints size={13} />{isReal ? '路线时间待地图服务确认' : '步行约 12 分钟'}</span>
+                  <span className="walk-time"><Footprints size={13} />{isReal ? next.travelFromPrevious?.status === 'verified' ? `步行约 ${Math.max(1, Math.ceil(next.travelFromPrevious.durationSeconds / 60))} 分钟` : next.travelFromPrevious?.status === 'not_applicable' ? '当天首个节点' : '路线时间待地图服务确认' : '步行约 12 分钟'}</span>
                 </div>
-                <div className="next-scene-body"><div className="next-label"><span><Play size={11} fill="currentColor" />NEXT UP</span><small>{next.time} — {next.duration} 分钟</small></div><h1>{next.title}</h1><p><MapPin size={14} />{next.location}</p><div className="next-tags">{next.tags.slice(0, 3).map((tag) => <span key={tag}>{tag}</span>)}</div><div className="next-actions"><button className="primary-button" onClick={openNavigation}><Navigation size={16} />导航前往</button><button className="arrived-button" disabled={progressSaving} onClick={() => void completeNext()}><Check size={17} />{progressSaving ? '保存中…' : '已到达'}</button></div></div>
+                <div className="next-scene-body"><div className="next-label"><span><Play size={11} fill="currentColor" />NEXT UP</span><small>{next.time} — {next.duration} 分钟</small></div><h1>{next.title}</h1><p><MapPin size={14} />{next.location}</p><div className="next-tags">{next.tags.slice(0, 3).map((tag) => <span key={tag}>{tag}</span>)}</div>{isReal && <div className={`live-verification-warning ${next.verificationStatus === 'verified' ? 'verified' : ''}`}>{next.verificationStatus === 'verified' ? '营业与预约信息已人工核验' : '该节点营业/预约信息待核实，执行前请先确认'}</div>}<div className="next-actions"><button className="primary-button" onClick={openNavigation}><Navigation size={16} />导航前往</button><button className="arrived-button" disabled={progressSaving} onClick={() => void completeNext()}><Check size={17} />{progressSaving ? '保存中…' : '已到达'}</button></div></div>
               </section>
 
               {next.planB && <button className="live-plan-b" disabled={!editAllowed} onClick={handleRain}><ShieldCheck size={18} /><span><strong>有变化？看看 Plan B</strong><small>{next.planB}</small></span><ChevronRight size={16} /></button>}

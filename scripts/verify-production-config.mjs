@@ -17,7 +17,7 @@ for (const file of ['deploy/docker-compose.yml', 'deploy/docker-compose.managed-
   check(`${file} defaults production demo mode off`, compose.includes('VITE_DEMO_ENABLED: "${VITE_DEMO_ENABLED:-false}"'))
   check(`${file} injects legal build arguments`, compose.includes('VITE_OPERATOR_NAME:') && compose.includes('VITE_ICP_NUMBER:'))
   check(`${file} configures real email verification`, compose.includes('PUBLIC_APP_URL:') && compose.includes('MAIL_PROVIDER:') && compose.includes('SMTP_PASSWORD:'))
-  check(`${file} configures persistent generation quotas and worker`, compose.includes('GENERATION_USER_DAILY_LIMIT:') && compose.includes('GENERATION_TRIP_HOURLY_LIMIT:') && compose.includes('GENERATION_WORKER_CONCURRENCY:'))
+  check(`${file} configures persistent generation quotas and worker`, compose.includes('GENERATION_USER_DAILY_LIMIT:') && compose.includes('GENERATION_TRIP_HOURLY_LIMIT:') && compose.includes('GENERATION_WORKER_CONCURRENCY:') && compose.includes('GENERATION_ROUTE_CONCURRENCY:'))
   const postgresSection = compose.split(/\n  postgres:\n/)[1]?.split(/\n  \w[\w-]*:\n/)[0]
   if (postgresSection) check(`${file} does not publish PostgreSQL`, !postgresSection.includes('ports:'))
   const apiSection = compose.split(/\n  api:\n/)[1]?.split(/\n  \w[\w-]*:\n/)[0]

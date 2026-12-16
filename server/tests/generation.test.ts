@@ -50,13 +50,10 @@ test('invalid time and malformed structures are rejected', () => {
   )
 })
 
-test('overlapping activities and schedules past midnight are rejected', () => {
+test('raw overlaps are deferred to route scheduling while past-midnight activities are rejected', () => {
   const overlapping = validOutput()
   overlapping.plans[0]!.days[0]!.activities[1]!.startTime = '10:30'
-  assert.throws(
-    () => validateGeneratedPlans(overlapping, candidates),
-    (error: unknown) => error instanceof AppError && error.code === 'GENERATION_TIME_OVERLAP',
-  )
+  assert.equal(validateGeneratedPlans(overlapping, candidates).plans.length, 1)
 
   const pastMidnight = validOutput()
   pastMidnight.plans[0]!.days[0]!.activities = [{ poiId: 'poi-1', startTime: '23:00', durationMinutes: 90 }]

@@ -7,9 +7,10 @@ import { AppError } from '../lib/errors.js'
 import { can, type MemberRole } from '../lib/permissions.js'
 import { assertRevision, bumpRevisionAndEvent } from '../lib/revision.js'
 import { briefSchema } from '../lib/schemas.js'
-import { getPoiProvider, getTravelModelProvider } from '../providers/index.js'
+import { getPoiProvider, getTravelModelProvider, getWalkingRouteProvider } from '../providers/index.js'
+import { schedulePlansWithRoutes } from './routing.js'
 import { validateGeneratedPlans } from '../providers/generation.js'
-import type { PoiProvider, TravelModelProvider } from '../providers/types.js'
+import type { PoiProvider, TravelModelProvider, WalkingRouteProvider } from '../providers/types.js'
 import type { GenerationJobRow } from './job.js'
 
 interface GenerationWorkerOptions {
@@ -17,6 +18,8 @@ interface GenerationWorkerOptions {
   config: AppConfig
   poiProvider?: PoiProvider
   modelProvider?: TravelModelProvider
+  routeProvider?: WalkingRouteProvider
+  allowUnverifiedRoutes?: boolean
   workerId?: string
 }
 
@@ -27,6 +30,8 @@ export class GenerationWorker {
   private readonly config: AppConfig
   private readonly poiProvider: PoiProvider | undefined
   private readonly modelProvider: TravelModelProvider | undefined
+  private readonly routeProvider: WalkingRouteProvider | undefined
+  private readonly allowUnverifiedRoutes: boolean
   private readonly workerId: string
   private readonly active = new Set<Promise<void>>()
   private timer: NodeJS.Timeout | undefined
@@ -38,6 +43,11 @@ export class GenerationWorker {
     this.config = options.config
     this.poiProvider = options.poiProvider
     this.modelProvider = options.modelProvider
+    if (options.allowUnverifiedRoutes && options.config.NODE_ENV === 'production') {
+      throw new Error('Unverified route bypass is forbidden in production')
+    }
+    this.routeProvider = options.routeProvider
+    this.allowUnverifiedRoutes = options.allowUnverifiedRoutes ?? false
     this.workerId = options.workerId ?? `worker-${randomUUID()}`
   }
 
@@ -145,7 +155,12 @@ export class GenerationWorker {
     if (candidates.length === 0) throw new AppError(422, 'NO_REAL_POIS', 'No verified POI candidates were returned')
     const raw = await modelProvider.generateTravelPlan({ destination: job.destination, brief, candidates })
     const { plans } = validateGeneratedPlans(raw, candidates)
-    await this.completeSuccess(job, plans, candidates.length)
+    const routedPlans = await schedulePlansWithRoutes(plans, {
+      provider: this.routeProvider ?? (this.allowUnverifiedRoutes ? undefined : getWalkingRouteProvider(this.config)),
+      allowUnverified: this.allowUnverifiedRoutes,
+      concurrency: this.config.GENERATION_ROUTE_CONCURRENCY,
+    })
+    await this.completeSuccess(job, routedPlans, candidates.length)
   }
 
   private async completeSuccess(job: GenerationJobRow, plans: GeneratedPlans, candidateCount: number) {

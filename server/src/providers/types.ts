@@ -34,3 +34,19 @@ export interface TravelModelProvider {
   readonly name: string
   generateTravelPlan(input: TravelPlanPrompt): Promise<unknown>
 }
+
+export interface WalkingRouteInput {
+  origin: { longitude: number; latitude: number }
+  destination: { longitude: number; latitude: number }
+}
+
+export interface WalkingRoute {
+  distanceMeters: number
+  durationSeconds: number
+  source: 'amap'
+}
+
+export interface WalkingRouteProvider {
+  readonly name: string
+  walkingRoute(input: WalkingRouteInput): Promise<WalkingRoute>
+}

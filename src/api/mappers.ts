@@ -46,6 +46,10 @@ function toUiActivity(item: ApiActivity, destination: string, position: { x: num
     y: position.y,
     longitude: item.longitude,
     latitude: item.latitude,
+    travelFromPrevious: item.travelFromPrevious,
+    verificationStatus: item.verificationStatus ?? 'unverified',
+    openingHoursText: item.openingHoursText,
+    verificationSource: item.verificationSource,
     locked: item.locked,
     alternatives: [],
   }
@@ -78,8 +82,11 @@ export function toUiPlans(plans: ApiPlan[]): PlanOption[] {
     description: plan.description,
     color: colors[index % colors.length],
     softColor: softColors[index % softColors.length],
-    highlights: ['真实 POI', 'AI 生成 · 需核验'],
-    tradeoff: '费用、路线与营业信息仍需核验；未计算的信息不会以演示数字填充。',
+    highlights: plan.routingStatus === 'verified' ? ['真实 POI', '路线已校验', 'AI 生成 · 需核验'] : ['真实 POI', 'AI 生成 · 需核验'],
+    tradeoff: plan.scheduleAdjusted ? '部分节点已按真实步行时间顺延；营业与预约信息仍需人工核验。' : '费用、路线与营业信息仍需核验；未计算的信息不会以演示数字填充。',
+    scheduleAdjusted: plan.scheduleAdjusted,
+    routingStatus: plan.routingStatus,
+    adjustedActivityIds: plan.adjustedActivityIds,
   }))
 }
 
@@ -96,6 +103,10 @@ export function toApiActivity(item: Activity, position: number): ApiActivity {
     locationText: item.location,
     longitude: item.longitude,
     latitude: item.latitude,
+    travelFromPrevious: item.travelFromPrevious,
+    verificationStatus: item.verificationStatus ?? 'unverified',
+    openingHoursText: item.openingHoursText,
+    verificationSource: item.verificationSource,
     locked: item.locked,
     position,
     planB: item.planB ? { note: item.planB } : undefined,

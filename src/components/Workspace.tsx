@@ -74,6 +74,8 @@ interface WorkspaceProps {
   saveState?: 'local' | 'saving' | 'saved' | 'error' | 'conflict'
   onRefresh?: () => void
   onRetry?: () => void
+  tripStatus?: string
+  onConfirmTrip?: () => Promise<void>
 }
 
 type ModalName = 'share' | 'tune' | 'director' | null
@@ -109,7 +111,7 @@ export function Workspace({
   days, setDays, onBack, onLive, notify,
   isReal = false, tripTitle, destination = '泉州', travelerCount, budgetTotal,
   realMembers = [], votes = [], currentUserId, currentUserRole,
-  onInviteMember, onRemoveMember, onVote, saveState = 'local', onRefresh, onRetry,
+  onInviteMember, onRemoveMember, onVote, saveState = 'local', onRefresh, onRetry, tripStatus, onConfirmTrip,
 }: WorkspaceProps) {
   const [selectedDayId, setSelectedDayId] = useState(days[0].id)
   const [selectedActivityId, setSelectedActivityId] = useState(days[0].activities[0].id)
@@ -127,11 +129,14 @@ export function Workspace({
   const [inviteSubmitting, setInviteSubmitting] = useState(false)
   const [inviteError, setInviteError] = useState<string | null>(null)
   const [voteSubmitting, setVoteSubmitting] = useState(false)
+  const [confirmingTrip, setConfirmingTrip] = useState(false)
 
   const currentDay = days.find((day) => day.id === selectedDayId) ?? days[0]
   const selectedActivity = currentDay.activities.find((item) => item.id === selectedActivityId) ?? currentDay.activities[0]
   const knownActivityCost = days.reduce((sum, day) => sum + day.activities.reduce((daySum, item) => daySum + (item.costStatus === 'unknown' ? 0 : item.cost), 0), 0)
   const hasUnknownCost = days.some((day) => day.activities.some((item) => item.costStatus === 'unknown'))
+  const unverifiedCount = days.reduce((sum, day) => sum + day.activities.filter((item) => item.verificationStatus !== 'verified').length, 0)
+  const missingRouteCount = days.reduce((sum, day) => sum + day.activities.filter((item, index) => index > 0 && item.poiId && item.travelFromPrevious?.status !== 'verified').length, 0)
   const totalCost = isReal ? knownActivityCost : getTotalCost(days)
   const perPersonBudget = budgetTotal && travelerCount ? budgetTotal / travelerCount : 2000
   const canEdit = !isReal || currentUserRole === 'owner' || currentUserRole === 'editor'
@@ -153,6 +158,15 @@ export function Workspace({
       ...day,
       activities: day.activities.map((item) => item.id === id ? { ...item, ...updates } : item),
     }))
+  }
+
+  const toggleSelectedVerification = () => {
+    if (!selectedActivity || !canEdit) return
+    if (selectedActivity.verificationStatus !== 'verified' && !selectedActivity.openingHoursText?.trim() && !selectedActivity.verificationSource?.trim()) {
+      notify('请先记录核验依据', '填写营业时间或官方核验来源后，才能标记为已核实。')
+      return
+    }
+    updateActivity(selectedActivity.id, { verificationStatus: selectedActivity.verificationStatus === 'verified' ? 'unverified' : 'verified' })
   }
 
   const selectDay = (day: DayPlan) => {
@@ -305,6 +319,22 @@ export function Workspace({
     }
   }
 
+  const confirmTrip = async () => {
+    if (!onConfirmTrip || confirmingTrip) return
+    if (unverifiedCount > 0 || missingRouteCount > 0) {
+      notify('仍有节点待核验', `${unverifiedCount} 个营业/预约核验、${missingRouteCount} 段路线尚未完成，暂不能确认行程。`)
+      return
+    }
+    setConfirmingTrip(true)
+    try {
+      await onConfirmTrip()
+    } catch (error) {
+      notify('暂时无法确认行程', error instanceof Error ? error.message : '请稍后重试。')
+    } finally {
+      setConfirmingTrip(false)
+    }
+  }
+
   const submitDirectorRequest = () => {
     if (!directorInput.trim()) return
     if (directorInput.includes('雨')) handleRain()
@@ -322,7 +352,7 @@ export function Workspace({
       <header className="workspace-header">
         <div className="workspace-brand-area"><Brand compact onClick={onBack} /><span className="header-divider" /><button className="workspace-back" onClick={onBack}><ArrowLeft size={15} />方案列表</button></div>
         <div className="workspace-trip-title"><span>{tripTitle ?? '泉州 · 三日慢游'}</span>{isReal && <span className="ai-content-badge">AI 辅助生成 · 请核验</span>}<span className={`saved-status save-${saveState}`}>{saveState === 'saving' ? <RefreshCw size={12} /> : <Check size={12} />}{saveLabels[saveState]}</span>{saveState === 'error' && onRetry && <button className="sync-retry" onClick={onRetry}>重试保存</button>}{saveState === 'conflict' && onRefresh && <button className="sync-retry" onClick={() => { if (window.confirm('加载云端版本会放弃当前未保存的本地修改，是否继续？')) onRefresh() }}>加载云端版本</button>}</div>
-        <div className="workspace-actions"><button className="secondary-button compact-button" aria-label="分享协作" onClick={() => setModal('share')}><Share2 size={15} /><span>分享协作</span></button><button className="primary-button compact-button" aria-label="进入执行模式" onClick={onLive}><Play size={15} fill="currentColor" /><span>进入执行模式</span></button></div>
+        <div className="workspace-actions">{isReal && tripStatus !== 'confirmed' && <button className="secondary-button compact-button confirm-trip-button" disabled={!canEdit || confirmingTrip || saveState === 'saving'} onClick={() => void confirmTrip()}>{confirmingTrip ? '确认中…' : unverifiedCount + missingRouteCount > 0 ? `待核验 ${unverifiedCount + missingRouteCount} 项` : '确认行程'}</button>}{isReal && tripStatus === 'confirmed' && <span className="trip-confirmed-badge"><Check size={13} />已确认</span>}<button className="secondary-button compact-button" aria-label="分享协作" onClick={() => setModal('share')}><Share2 size={15} /><span>分享协作</span></button><button className="primary-button compact-button" aria-label="进入执行模式" onClick={onLive}><Play size={15} fill="currentColor" /><span>进入执行模式</span></button></div>
       </header>
 
       <section className="trip-command-bar">
@@ -357,6 +387,7 @@ export function Workspace({
                   <div className="itinerary-card-top"><span className="activity-kind"><KindIcon kind={item.kind} size={14} />{kindLabels[item.kind]}</span>{item.locked ? <Lock size={13} className="lock-indicator" /> : <GripVertical size={16} className="drag-indicator" />}</div>
                   <h3>{item.title}</h3>
                   <p><MapPin size={12} />{item.location}</p>
+                  {isReal && item.travelFromPrevious?.status === 'verified' && <p className="itinerary-travel"><Footprints size={12} />步行约 {Math.max(1, Math.ceil(item.travelFromPrevious.durationSeconds / 60))} 分钟 · {item.travelFromPrevious.distanceMeters >= 1000 ? `${(item.travelFromPrevious.distanceMeters / 1000).toFixed(1)} km` : `${item.travelFromPrevious.distanceMeters} m`}</p>}
                   <div className="itinerary-card-bottom"><span><Clock3 size={12} />{item.duration} 分钟</span><span>{item.costStatus === 'unknown' ? '费用待核实' : item.cost === 0 ? '免费' : `¥${item.cost} / 人`}</span>{index === 0 && <span className="gentle-start"><Sun size={12} />不早起</span>}</div>
                 </article>
               </div>
@@ -416,8 +447,7 @@ export function Workspace({
           ) : selectedActivity ? (
             <div className="activity-inspector">
               <div className={`inspector-visual kind-${selectedActivity.kind}`}><KindIcon kind={selectedActivity.kind} size={32} /><span>{kindLabels[selectedActivity.kind]}</span><small>{isReal ? destination : 'QUANZHOU'} · DAY {dayIndex + 1}</small><div className="inspector-visual-lines" /></div>
-              <div className="inspector-content"><span className="inspector-eyebrow">SCENE {String(currentDay.activities.findIndex((item) => item.id === selectedActivity.id) + 1).padStart(2, '0')}</span><h2>{selectedActivity.title}</h2>{isReal && <div className="real-node-editor"><label>片段名称<input disabled={!canEdit} value={selectedActivity.title} onChange={(event) => updateActivity(selectedActivity.id, { title: event.target.value })} /></label><label>地点 / 地址<input disabled={!canEdit} value={selectedActivity.location} onChange={(event) => updateActivity(selectedActivity.id, { location: event.target.value })} /></label></div>}<p className="inspector-description">{selectedActivity.description}</p><div className="activity-tags">{selectedActivity.tags.map((tag) => <span key={tag}>{tag}</span>)}</div>
-                <div className="inspector-fields"><label><span><Clock3 size={14} />开始时间</span><input type="time" disabled={!canEdit} value={selectedActivity.time} onChange={(event) => updateActivity(selectedActivity.id, { time: event.target.value })} /></label><label><span><Route size={14} />停留时长</span><select disabled={!canEdit} value={selectedActivity.duration} onChange={(event) => updateActivity(selectedActivity.id, { duration: Number(event.target.value) })}><option value="45">45 分钟</option><option value="60">1 小时</option><option value="70">1 小时 10 分</option><option value="75">1 小时 15 分</option><option value="90">1.5 小时</option><option value="100">1 小时 40 分</option><option value="120">2 小时</option></select></label><label><span><CircleDollarSign size={14} />人均费用</span><div className="cost-input"><span>¥</span><input type="number" min="0" disabled={!canEdit} value={selectedActivity.costStatus === 'unknown' ? '' : selectedActivity.cost} placeholder="待核实" onChange={(event) => updateActivity(selectedActivity.id, { cost: Math.max(0, Number(event.target.value)), costStatus: 'estimated' })} /></div></label><label><span><MapPin size={14} />所在区域</span><div className="static-field">{selectedActivity.area}</div></label></div>
+              <div className="inspector-content"><span className="inspector-eyebrow">SCENE {String(currentDay.activities.findIndex((item) => item.id === selectedActivity.id) + 1).padStart(2, '0')}</span><h2>{selectedActivity.title}</h2>{isReal && <div className="real-node-editor"><label>片段名称<input disabled={!canEdit} value={selectedActivity.title} onChange={(event) => updateActivity(selectedActivity.id, { title: event.target.value })} /></label><label>地点 / 地址<input disabled={!canEdit} value={selectedActivity.location} onChange={(event) => updateActivity(selectedActivity.id, { location: event.target.value })} /></label></div>}<p className="inspector-description">{selectedActivity.description}</p><div className="activity-tags">{selectedActivity.tags.map((tag) => <span key={tag}>{tag}</span>)}</div>{isReal && <div className={`verification-box ${selectedActivity.verificationStatus === 'verified' ? 'verified' : ''}`}><strong>{selectedActivity.verificationStatus === 'verified' ? '已完成人工核验' : '营业与预约信息待核验'}</strong><label>营业时间<input disabled={!canEdit} value={selectedActivity.openingHoursText ?? ''} placeholder="按官方信息填写，未知时不要猜测" onChange={(event) => updateActivity(selectedActivity.id, { openingHoursText: event.target.value, verificationStatus: 'unverified' })} /></label><label>核验来源<input disabled={!canEdit} value={selectedActivity.verificationSource ?? ''} placeholder="官方网站、电话或现场核实记录" onChange={(event) => updateActivity(selectedActivity.id, { verificationSource: event.target.value, verificationStatus: 'unverified' })} /></label><button disabled={!canEdit} onClick={toggleSelectedVerification}>{selectedActivity.verificationStatus === 'verified' ? '重新标记为待核验' : '我已核实这些信息'}</button></div>}<div className="inspector-fields"><label><span><Clock3 size={14} />开始时间</span><input type="time" disabled={!canEdit} value={selectedActivity.time} onChange={(event) => updateActivity(selectedActivity.id, { time: event.target.value })} /></label><label><span><Route size={14} />停留时长</span><select disabled={!canEdit} value={selectedActivity.duration} onChange={(event) => updateActivity(selectedActivity.id, { duration: Number(event.target.value) })}><option value="45">45 分钟</option><option value="60">1 小时</option><option value="70">1 小时 10 分</option><option value="75">1 小时 15 分</option><option value="90">1.5 小时</option><option value="100">1 小时 40 分</option><option value="120">2 小时</option></select></label><label><span><CircleDollarSign size={14} />人均费用</span><div className="cost-input"><span>¥</span><input type="number" min="0" disabled={!canEdit} value={selectedActivity.costStatus === 'unknown' ? '' : selectedActivity.cost} placeholder="待核实" onChange={(event) => updateActivity(selectedActivity.id, { cost: Math.max(0, Number(event.target.value)), costStatus: 'estimated' })} /></div></label><label><span><MapPin size={14} />所在区域</span><div className="static-field">{selectedActivity.area}</div></label></div>
                 {selectedActivity.reservation && <div className="reservation-note"><CalendarDays size={15} /><span>{selectedActivity.reservation}</span></div>}
                 <button className={`lock-button ${selectedActivity.locked ? 'is-locked' : ''}`} disabled={!canEdit} onClick={() => updateActivity(selectedActivity.id, { locked: !selectedActivity.locked })}>{selectedActivity.locked ? <Lock size={16} /> : <Unlock size={16} />}<span><strong>{selectedActivity.locked ? '已锁定这个片段' : '锁定这个片段'}</strong><small>{selectedActivity.locked ? '智能重排时会保留它' : '锁定后，重排不会改变它'}</small></span><span className="switch"><i /></span></button>
                 <div className="plan-b-box"><div><ShieldCheck size={16} /><strong>PLAN B</strong></div><p>{selectedActivity.planB}</p></div>

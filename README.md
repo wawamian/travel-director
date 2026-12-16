@@ -116,9 +116,8 @@ pnpm verify:ui
 
 仓库已增加 `server/`、PostgreSQL 迁移、邮箱验证、真实 POI/模型适配、云端保存和成员协作。设置 `VITE_DEMO_ENABLED=false` 后，前端使用真实 API，失败时不会自动回退到演示结果。该模式仍须完成：
 
-- 真实 SMTP、地图和模型配置及现场联调
-- AI 持久化任务、配额与费用控制
-- 交通、营业、预约和预算的确定性校验
+- 真实 SMTP、高德 POI/walking 和模型服务现场验收
+- 营业与预约人工核验、confirmed 行程确认流程的公测验证
 - 数据删除、导出、注销和找回密码
 - Linux Docker/Caddy、备份恢复、回滚与安全验收
 

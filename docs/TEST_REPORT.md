@@ -8,13 +8,13 @@
 | 范围 | 结果 | 说明 |
 |---|---|---|
 | 前端单元测试 | 34 passed | API、AI 任务轮询、真实数据映射、规划规则、云端保存与冲突协调 |
-| 后端单元测试 | 34 passed | 账号、邮箱验证、Origin、provider、AI 任务/配额、时间约束、权限、revision |
+| 后端单元测试 | 43 passed | 账号、邮箱验证、Origin、provider、AI 任务/配额、walking 路线、确认门槛、权限 |
 | 浏览器检查 | 16 passed | 桌面/手机原型、法律页面、登录注册、空行程、mock 邮箱验证 |
-| 真实全栈浏览器 | 9 checks passed | 真实 Fastify/PostgreSQL/worker/Vite/FILE mail；fake 地图与模型上游 |
+| 真实全栈浏览器 | 10 checks passed | 真实 Fastify/PostgreSQL/worker/Vite/FILE mail + walking 元数据；fake 上游 |
 | 部署静态安全检查 | 22 passed | 演示模式、SMTP、AI 配额、端口、Caddy、密钥示例与忽略规则 |
 | 前端生产构建 | PASS | TypeScript + Vite |
 | 后端生产构建 | PASS | TypeScript + Fastify runtime load |
-| PostgreSQL 现场集成 | 23 passed / 0 failed / 0 skipped | 真实 17.12、001–004 迁移、AI jobs、账号生命周期与并发 |
+| PostgreSQL 现场集成 | 27 passed / 0 failed / 0 skipped | 五个套件：001–004、AI jobs、walking 路线、生命周期与并发 |
 | Docker/Caddy | 未现场运行 | 本机无 Docker；必须到 Linux 云主机验证 |
 
 ## 真实 PostgreSQL 验证
@@ -27,7 +27,7 @@
 - 实例仅监听 `127.0.0.1:55432`，无真实用户数据，无密码持久化，未创建系统服务或防火墙规则。
 - 实际业务测试库编码：UTF8。
 - Node：24.21.0；pnpm：11.28.5。
-- TAP：23 tests / 23 pass / 0 fail / 0 skip（四个 integration suites）。
+- TAP：27 tests / 27 pass / 0 fail / 0 skip（五个 integration suites）。
 
 ### 现场覆盖
 
@@ -40,6 +40,8 @@
 - AI 任务幂等、原子配额、双 worker claim、stale 恢复、revision 冲突与权限撤销。
 - 找回密码、session 撤销、导出敏感字段扫描、个人执行进度。
 - 非 owner 删除拒绝、trip/account 级联删除、迟到 worker 无法复活数据。
+- walking 路线排程与元数据持久化、超午夜冲突、路线上游失败不修改 trip。
+- confirmed 人工/路线核验门槛、修改 confirmed days 自动回到 planning。
 
 ### 清理核验
 
@@ -54,6 +56,7 @@
 
 - 邀请码注册、fragment 邮件验证与自动会话。
 - 新建泉州行程、持久化 AI job、方案校验与选择。
+- 首节点 `not_applicable`、后续 `verified` walking 元数据（500m/600s），保存与导出后仍存在。
 - 工作台时间/费用修改显示“云端已保存”，独立 API 复核一致。
 - 执行页“已到达”只在 progress API 成功后推进。
 - 浏览器导出包含 AI 元数据/进度，不含凭据、session、token 或其他成员邮箱。

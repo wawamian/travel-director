@@ -42,6 +42,15 @@ export interface ApiActivity {
   locationText: string
   longitude?: number
   latitude?: number
+  travelFromPrevious?: {
+    distanceMeters: number
+    durationSeconds: number
+    source: string
+    status: 'verified' | 'unverified' | 'not_applicable'
+  }
+  verificationStatus?: 'unverified' | 'verified'
+  openingHoursText?: string
+  verificationSource?: string
   locked: boolean
   position: number
   planB?: Record<string, unknown>
@@ -60,6 +69,9 @@ export interface ApiPlan {
   name: string
   description: string
   days: ApiDay[]
+  scheduleAdjusted?: boolean
+  routingStatus?: 'verified' | 'unverified'
+  adjustedActivityIds?: string[]
 }
 
 export interface TripSummary {
@@ -474,6 +486,14 @@ export const apiClient = {
       ...options,
       method: 'POST',
       body: { planId, expectedRevision },
+    })
+  },
+
+  updateTripStatus(id: string, status: 'draft' | 'planning' | 'confirmed' | 'archived', expectedRevision: number, options: RequestControl = {}) {
+    return apiRequest<{ trip: TripDetails }>(`/api/trips/${encodeURIComponent(id)}`, {
+      ...options,
+      method: 'PATCH',
+      body: { status, expectedRevision },
     })
   },
 

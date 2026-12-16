@@ -59,6 +59,7 @@ function errorMessage(error: unknown) {
       GENERATION_SCHEMA_INVALID: '模型返回的结构未通过校验，本次结果已拒绝保存。',
       GENERATION_UNKNOWN_POI: '模型选择了候选范围外的地点，本次结果已拒绝保存。',
       GENERATION_TIME_OVERLAP: '模型返回了时间重叠或跨午夜的安排，本次结果已拒绝保存。',
+      TRIP_VERIFICATION_INCOMPLETE: '仍有节点未完成营业、预约或路线核验，暂不能确认行程。',
       PROVIDER_NOT_CONFIGURED: '真实地图或模型服务尚未配置，请完成服务端配置后重试。',
       MAP_PROVIDER_NOT_CONFIGURED: '地图服务尚未配置，暂时不能检索真实地点。',
       MODEL_PROVIDER_NOT_CONFIGURED: '模型服务尚未配置，暂时不能生成方案。',
@@ -402,6 +403,18 @@ export default function App() {
     }
   }
 
+  const confirmRealTrip = async () => {
+    if (!activeTrip) throw new Error('请先打开一个云端行程。')
+    if (hasPendingChanges || saveState === 'saving') throw new Error('请先等待当前修改保存完成。')
+    try {
+      const result = await apiClient.updateTripStatus(activeTrip.id, 'confirmed', activeTrip.revision)
+      setActiveTrip({ ...result.trip, role: result.trip.role ?? activeTrip.role })
+      notify('行程已确认', '后续如修改日程，会重新进入待确认状态。')
+    } catch (error) {
+      throw new Error(errorMessage(error))
+    }
+  }
+
   const authSuccess = async (nextUser: User) => {
     if (activeTrip && user?.id !== nextUser.id && !await ensureSafeTripTransition()) return
     setUser(nextUser)
@@ -449,8 +462,8 @@ export default function App() {
       {authChecking && <div className="app-loading" role="status"><span className="mini-spinner" />正在恢复账号会话…</div>}
       {!authChecking && screen === 'home' && <HomePage onGenerate={generate} onOpenDemo={openDemo} onOpenLegal={navigate} onOpenAccount={openAccount} demoEnabled={DEMO_ENABLED} />}
       {!authChecking && screen === 'plans' && <PlansPage selectedPlan={selectedPlan} onSelect={setSelectedPlan} onEnter={() => void enterWorkspace()} onBack={() => navigate('home')} planOptions={isReal ? realPlanOptions : undefined} isReal={isReal} destination={activeTrip?.brief.destination} />}
-      {!authChecking && screen === 'workspace' && <Workspace days={days} setDays={updateDays} onBack={() => navigate(isReal ? 'plans' : 'home')} onLive={() => navigate('live')} notify={notify} isReal={isReal} tripTitle={activeTrip?.title} destination={activeTrip?.brief.destination} travelerCount={activeTrip?.brief.travelerCount} budgetTotal={activeTrip?.brief.budgetTotal} realMembers={realMembers} votes={realVotes} currentUserId={user?.id} currentUserRole={activeTrip?.role} onInviteMember={isReal ? inviteRealMember : undefined} onRemoveMember={isReal ? removeRealMember : undefined} onVote={isReal ? voteForActivity : undefined} saveState={saveState} onRefresh={() => void reload()} onRetry={() => void retry()} />}
-      {!authChecking && screen === 'live' && <LiveMode days={days} setDays={updateDays} onBack={() => navigate('workspace')} notify={notify} isReal={isReal} travelerCount={activeTrip?.brief.travelerCount} budgetTotal={activeTrip?.brief.budgetTotal} canEdit={!isReal || activeTrip?.role === 'owner' || activeTrip?.role === 'editor'} destination={activeTrip?.brief.destination} memberCount={isReal ? realMembers.length : undefined} tripId={activeTrip?.id} />}
+      {!authChecking && screen === 'workspace' && <Workspace days={days} setDays={updateDays} onBack={() => navigate(isReal ? 'plans' : 'home')} onLive={() => navigate('live')} notify={notify} isReal={isReal} tripTitle={activeTrip?.title} destination={activeTrip?.brief.destination} travelerCount={activeTrip?.brief.travelerCount} budgetTotal={activeTrip?.brief.budgetTotal} realMembers={realMembers} votes={realVotes} currentUserId={user?.id} currentUserRole={activeTrip?.role} onInviteMember={isReal ? inviteRealMember : undefined} onRemoveMember={isReal ? removeRealMember : undefined} onVote={isReal ? voteForActivity : undefined} saveState={saveState} onRefresh={() => void reload()} onRetry={() => void retry()} tripStatus={activeTrip?.status} onConfirmTrip={isReal ? confirmRealTrip : undefined} />}
+      {!authChecking && screen === 'live' && <LiveMode days={days} setDays={updateDays} onBack={() => navigate('workspace')} notify={notify} isReal={isReal} travelerCount={activeTrip?.brief.travelerCount} budgetTotal={activeTrip?.brief.budgetTotal} canEdit={!isReal || activeTrip?.role === 'owner' || activeTrip?.role === 'editor'} destination={activeTrip?.brief.destination} memberCount={isReal ? realMembers.length : undefined} tripId={activeTrip?.id} tripStatus={activeTrip?.status} />}
       {!authChecking && (screen === 'privacy' || screen === 'terms') && <LegalPage page={screen} onBack={() => navigate('home')} />}
       {!authChecking && screen === 'verify' && <VerifyEmailPage onSuccess={authSuccess} onGoLogin={() => navigate('auth')} />}
       {!authChecking && screen === 'reset' && <ResetPasswordPage onGoLogin={() => navigate('auth')} />}

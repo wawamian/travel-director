@@ -43,6 +43,7 @@ function worker(context: PostgresContext, providers: ReturnType<typeof fakeProvi
     config: loadConfig({ NODE_ENV: 'test', LOG_LEVEL: 'silent', DATABASE_URL: 'postgresql://localhost/test' }),
     poiProvider: providers.poiProvider,
     modelProvider: providers.modelProvider,
+    allowUnverifiedRoutes: true,
   })
 }
 
